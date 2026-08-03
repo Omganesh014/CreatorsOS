@@ -1,0 +1,39 @@
+# ---- Environment ----
+.env
+.env.local
+.env.*.local
+
+# ---- Node / frontend ----
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# ---- Python / backend ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Video / media artifacts ----
+backend/storage/
+*.mp4
+*.mp3
+*.wav
+!shared/**/*.md
+
+# ---- IDE / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Logs ----
+*.log
+npm-debug.log*
