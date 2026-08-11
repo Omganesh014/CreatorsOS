@@ -1,0 +1,68 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Env-driven settings.
+
+    Reads `../.env` (repo root) or a local `.env` when present. Every value
+    has a safe default so the skeleton runs without configuration.
+    """
+
+    app_version: str = "0.1.0"
+    database_url: str = "postgresql+psycopg://creatoros:creatoros@localhost:5432/creatoros"
+    redis_url: str = "redis://localhost:6379/0"
+    cors_origins: list[str] = ["http://localhost:3000"]
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    mock_delay_ms: int = 200
+    mock_mode: bool | None = None
+    agent_timeout_s: int = 240
+    circuit_breaker_threshold: int = 3
+
+    # --- security (Phase 3) ---
+    require_api_key: bool = True
+    api_key_prefix: str = "cos_"
+    bootstrap_api_key: str = ""
+    rate_limit_enabled: bool = True
+    rate_limit_runs: str = "10/minute"
+    rate_limit_mutations: str = "60/minute"
+    rate_limit_key_create: str = "10/hour"
+
+    # --- observability (Phase 4) ---
+    log_format: str = "json"
+    log_level: str = "INFO"
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.05
+
+    # --- result caching (Phase 4) ---
+    result_cache_enabled: bool = True
+    result_cache_ttl: int = 21_600
+    tool_cache_ttl: int = 3_600
+
+    # --- cost budgets (Phase 4) ---
+    cost_budget_usd: float = 1.0
+
+    # --- external tools (Phase 4) ---
+    youtube_api_key: str = ""
+    web_search_provider: str = "none"
+    web_search_api_key: str = ""
+
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def mock(self) -> bool:
+        """Mock mode when forced, otherwise key-gated on `GEMINI_API_KEY`."""
+        if self.mock_mode is not None:
+            return self.mock_mode
+        return not bool(self.gemini_api_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

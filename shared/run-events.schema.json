@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://creatoros.dev/schemas/run-events.schema.json",
+  "title": "RunEvent",
+  "description": "Event emitted by the backend (via SSE) as a pipeline run progresses. The frontend renders these on the React Flow pipeline board.",
+  "type": "object",
+  "required": [
+    "type",
+    "run_id",
+    "agent",
+    "status",
+    "timestamp"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "run_started",
+        "agent_started",
+        "agent_completed",
+        "agent_failed",
+        "run_completed",
+        "run_failed"
+      ]
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "agent": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "trend",
+        "research",
+        "competitor",
+        "script",
+        "seo",
+        "voice",
+        "video",
+        "thumbnail",
+        "quality",
+        "upload",
+        null
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "completed",
+        "failed"
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "output": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Agent result when type is agent_completed or run_completed."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "version": "1.0.0"
+}

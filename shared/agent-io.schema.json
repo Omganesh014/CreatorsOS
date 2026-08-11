@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://creatoros.dev/schemas/agent-io.schema.json",
+  "title": "AgentContracts",
+  "description": "Input/output contract for every pipeline agent. The orchestrator feeds each agent its 'input' and persists its 'output'.",
+  "type": "object",
+  "required": [
+    "agents"
+  ],
+  "properties": {
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "input",
+          "output"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "trend",
+              "research",
+              "competitor",
+              "script",
+              "seo",
+              "voice",
+              "video",
+              "thumbnail",
+              "quality",
+              "upload"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "description": "JSON Schema of what this agent receives. May reference fields from previous agent outputs (e.g. { \"$ref\": \"#/agents/0/output\" }) or the project config."
+          },
+          "output": {
+            "type": "object",
+            "description": "JSON Schema of what this agent must return."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0.0"
+}

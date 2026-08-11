@@ -1,0 +1,49 @@
+groups:
+  - name: creatoros-alerts
+    rules:
+      - alert: WorkerDown
+        expr: creatoros_worker_alive == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Worker heartbeat is stale"
+          description: "creatoros_worker_alive has been 0 for over 2 minutes; runs are not being processed."
+
+      - alert: QueueBacklog
+        expr: creatoros_queue_pending > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Job queue is backing up"
+          description: "{{ $value }} jobs have been waiting in the ARQ queue for over 5 minutes."
+
+      - alert: DeadLetterQueue
+        expr: creatoros_dead_letter > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dead-letter queue is not empty"
+          description: "{{ $value }} jobs have failed and landed in the dead-letter list."
+
+      - alert: RunFailureRate
+        expr: |
+          sum(rate(creatoros_runs_total{status="failed"}[5m]))
+          / clamp_min(sum(rate(creatoros_runs_total[5m])), 0.001) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High run failure rate"
+          description: "Over 20% of pipeline runs failed in the last 5 minutes."
+
+      - alert: CostSpike
+        expr: rate(creatoros_llm_cost_usd_total[10m]) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM spend is elevated"
+          description: "LLM spend is running above $0.10/min (about $144/day); check for runaway retries or abnormal traffic."

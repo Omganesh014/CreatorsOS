@@ -1,0 +1,425 @@
+"use client";
+
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { Check, ClipboardCopy, Download, Eye, EyeOff } from "lucide-react";
+import { toast } from "sonner";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { downloadTextFile, scriptToMarkdown } from "@/lib/script";
+import type {
+  AgentName,
+  AgentOutput,
+  AgentResult,
+  CompetitorOutput,
+  QualityOutput,
+  ResearchOutput,
+  ScriptOutput,
+  SeoOutput,
+  ThumbnailOutput,
+  TrendOutput,
+  UploadOutput,
+  VideoOutput,
+  VoiceOutput,
+} from "@/lib/types";
+
+function formatDuration(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const onCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Clipboard unavailable");
+    }
+  };
+  return (
+    <Button variant="ghost" size="sm" onClick={onCopy}>
+      {copied ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
+      {copied ? "Copied" : label}
+    </Button>
+  );
+}
+
+function Section({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`rounded-lg border bg-muted/40 px-3 py-2.5 ${className}`}>
+      <p className="text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <div className="mt-1 text-sm">{children}</div>
+    </div>
+  );
+}
+
+function TrendView({ output }: { output: TrendOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label="Winning angle">
+        <p className="font-medium">{output.angle}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Angle score: {output.score}/100</p>
+      </Section>
+      <ul className="space-y-2">
+        {output.trends.map((trend, i) => (
+          <li key={i} className="rounded-lg border px-3 py-2">
+            <p className="text-sm font-medium">{trend.title}</p>
+            <p className="text-xs text-muted-foreground">{trend.reason}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ResearchView({ output }: { output: ResearchOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label="Summary">
+        <p>{output.summary}</p>
+      </Section>
+      <ul className="space-y-2">
+        {output.facts.map((fact, i) => (
+          <li key={i} className="rounded-lg border px-3 py-2">
+            <p className="text-sm">{fact.claim}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Source: {fact.source}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CompetitorView({ output }: { output: CompetitorOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label="Differentiator">
+        <p className="font-medium">{output.differentiator}</p>
+      </Section>
+      {output.videos.map((video, i) => (
+        <div key={i} className="rounded-lg border px-3 py-2">
+          <p className="text-sm font-medium">{video.title}</p>
+          <p className="text-xs text-muted-foreground">{video.channel}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {video.strengths.map((strength, j) => (
+              <Badge key={j} variant="secondary" className="text-xs">
+                + {strength}
+              </Badge>
+            ))}
+            {video.weaknesses.map((weakness, j) => (
+              <Badge key={j} variant="outline" className="text-xs text-destructive">
+                − {weakness}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ScriptView({ output }: { output: ScriptOutput }) {
+  const markdown = scriptToMarkdown(output);
+  const filename = `${output.title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "script"}.md`;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold">{output.title}</h3>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => downloadTextFile(filename, markdown)}
+          >
+            <Download className="size-3.5" />
+            Download .md
+          </Button>
+          <CopyButton text={markdown} label="Copy script" />
+        </div>
+      </div>
+      <div className="rounded-lg border-l-4 border-primary bg-muted/40 px-3 py-2">
+        <p className="text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+          Hook
+        </p>
+        <p className="mt-0.5 text-sm">{output.hook}</p>
+      </div>
+      {output.sections.map((section, i) => (
+        <div key={i} className="rounded-lg border px-3 py-2">
+          <p className="text-sm font-semibold">
+            {i + 1}. {section.heading}
+          </p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{section.body}</p>
+        </div>
+      ))}
+      <div className="rounded-lg border px-3 py-2">
+        <p className="text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+          Call to action
+        </p>
+        <p className="mt-0.5 text-sm">{output.cta}</p>
+      </div>
+    </div>
+  );
+}
+
+function SeoView({ output }: { output: SeoOutput }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <Section label="Title" className="min-w-0 flex-1">
+          <p className="font-medium">{output.title}</p>
+        </Section>
+        <CopyButton text={output.title} label="Copy" />
+      </div>
+      <div className="flex items-start justify-between gap-2">
+        <Section label="Description" className="min-w-0 flex-1">
+          <p>{output.description}</p>
+        </Section>
+        <CopyButton text={output.description} label="Copy" />
+      </div>
+      <div className="flex flex-wrap items-start gap-2">
+        <Section label={`Tags (${output.tags.length})`} className="min-w-0 flex-1">
+          <div className="flex flex-wrap gap-1.5">
+            {output.tags.map((tag, i) => (
+              <Badge key={i} variant="secondary" className="text-xs">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+        </Section>
+        <Section label={`Keywords (${output.keywords.length})`} className="min-w-0 flex-1">
+          <div className="flex flex-wrap gap-1.5">
+            {output.keywords.map((keyword, i) => (
+              <Badge key={i} variant="outline" className="text-xs">
+                {keyword}
+              </Badge>
+            ))}
+          </div>
+        </Section>
+      </div>
+      <Section label="Category">
+        <p>{output.category}</p>
+      </Section>
+    </div>
+  );
+}
+
+function VoiceView({ output }: { output: VoiceOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label="Narrator style">
+        <p>{output.narrator_style}</p>
+      </Section>
+      <ul className="space-y-2">
+        {output.lines.map((line, i) => (
+          <li key={i} className="rounded-lg border px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+                {line.speaker}
+              </p>
+              <Badge variant="secondary" className="text-xs">
+                {line.tone}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm">{line.text}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function VideoView({ output }: { output: VideoOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label={`Total duration · ${formatDuration(output.total_duration_s)}`}>
+        <p>
+          {output.scenes.length} scene{output.scenes.length === 1 ? "" : "s"} planned
+        </p>
+      </Section>
+      <ul className="space-y-2">
+        {output.scenes.map((scene, i) => (
+          <li key={i} className="rounded-lg border px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium">
+                Scene {i + 1}
+                <span className="ml-2 font-mono text-xs text-muted-foreground">
+                  {formatDuration(scene.duration_s)}
+                </span>
+              </p>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">{scene.description}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {scene.visuals.map((visual, j) => (
+                <Badge key={j} variant="secondary" className="text-xs">
+                  {visual}
+                </Badge>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ThumbnailView({ output }: { output: ThumbnailOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label="Title text">
+        <p className="font-medium">{output.title_text}</p>
+      </Section>
+      <div className="flex flex-wrap items-start gap-2">
+        <Section label="Style">
+          <p>{output.style}</p>
+        </Section>
+        <Section label="Palette">
+          <div className="flex items-center gap-1.5">
+            {output.colors.map((color, i) => (
+              <span
+                key={i}
+                className="flex h-6 w-6 items-center justify-center rounded-full border text-[0.55rem]"
+                style={{ backgroundColor: color }}
+                title={color}
+                aria-label={`Color ${color}`}
+              />
+            ))}
+            <span className="ml-1 font-mono text-xs text-muted-foreground">
+              {output.colors.join(" ")}
+            </span>
+          </div>
+        </Section>
+      </div>
+      <Section label="Composition">
+        <p>{output.composition}</p>
+      </Section>
+    </div>
+  );
+}
+
+function QualityView({ output }: { output: QualityOutput }) {
+  const scoreColor =
+    output.score >= 8
+      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+      : output.score >= 6
+        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+        : "bg-red-500/15 text-red-700 dark:text-red-300";
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <Section label="Score">
+          <p className="text-lg font-semibold">{output.score}/10</p>
+        </Section>
+        <Badge className={scoreColor}>{output.score >= 8 ? "Approved" : "Needs review"}</Badge>
+      </div>
+      {output.issues.length > 0 && (
+        <Section label="Issues">
+          <ul className="space-y-1">
+            {output.issues.map((issue, i) => (
+              <li key={i} className="text-sm text-destructive">
+                • {issue}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {output.fixes.length > 0 && (
+        <Section label="Fixes">
+          <ul className="space-y-1">
+            {output.fixes.map((fix, i) => (
+              <li key={i} className="text-sm">
+                • {fix}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function UploadView({ output }: { output: UploadOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label="Title">
+        <p className="font-medium">{output.title}</p>
+      </Section>
+      <Section label="Description">
+        <p>{output.description}</p>
+      </Section>
+      <div className="flex flex-wrap items-start gap-2">
+        <Section label="Scheduled">
+          <p>{output.scheduled_time}</p>
+        </Section>
+        <Section label="Visibility">
+          <p>{output.visibility}</p>
+        </Section>
+      </div>
+      <Section label="Video">
+        {output.video_url ? (
+          <p className="break-all font-mono text-xs">{output.video_url}</p>
+        ) : (
+          <p className="text-muted-foreground">Draft only — real upload lands in V3.</p>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+function AgentView({ agent, output }: { agent: AgentName; output: AgentOutput }) {
+  switch (agent) {
+    case "trend":
+      return <TrendView output={output as TrendOutput} />;
+    case "research":
+      return <ResearchView output={output as ResearchOutput} />;
+    case "competitor":
+      return <CompetitorView output={output as CompetitorOutput} />;
+    case "script":
+      return <ScriptView output={output as ScriptOutput} />;
+    case "seo":
+      return <SeoView output={output as SeoOutput} />;
+    case "voice":
+      return <VoiceView output={output as VoiceOutput} />;
+    case "video":
+      return <VideoView output={output as VideoOutput} />;
+    case "thumbnail":
+      return <ThumbnailView output={output as ThumbnailOutput} />;
+    case "quality":
+      return <QualityView output={output as QualityOutput} />;
+    case "upload":
+      return <UploadView output={output as UploadOutput} />;
+  }
+}
+
+export function AgentResultView({ result }: { result: AgentResult }) {
+  const [showRaw, setShowRaw] = useState(false);
+  if (!result.output) return null;
+  return (
+    <div className="space-y-3">
+      <AgentView agent={result.agent} output={result.output} />
+      <Button variant="ghost" size="sm" onClick={() => setShowRaw((v) => !v)}>
+        {showRaw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+        {showRaw ? "Hide raw JSON" : "View raw JSON"}
+      </Button>
+      {showRaw && (
+        <pre className="max-h-64 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs">
+          {JSON.stringify(result.output, null, 2)}
+        </pre>
+      )}
+    </div>
+  );
+}

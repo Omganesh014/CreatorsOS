@@ -1,0 +1,30 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-added-large-files
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.1
+    hooks:
+      - id: ruff
+        args: [--fix]
+
+  - repo: local
+    hooks:
+      - id: backend-tests
+        name: backend tests (pytest)
+        entry: bash -c 'cd backend && .venv/Scripts/python.exe -m pytest -q'
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: frontend-lint
+        name: frontend lint + typecheck
+        entry: bash -c 'cd frontend && npm run lint && npx tsc --noEmit'
+        language: system
+        pass_filenames: false
+        always_run: true

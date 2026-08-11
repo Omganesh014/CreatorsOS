@@ -33,7 +33,12 @@ backend/storage/
 .idea/
 .DS_Store
 Thumbs.db
+# msys/bash maps `nul` to the null device; it shows up as an untracked phantom file
+nul
 
 # ---- Logs ----
 *.log
 npm-debug.log*
+
+# ---- Browser test artifacts (Playwright MCP) ----
+.playwright-mcp/

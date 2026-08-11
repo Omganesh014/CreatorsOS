@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://creatoros.dev/schemas/project-config.schema.json",
+  "title": "ProjectConfig",
+  "description": "User-facing configuration captured when creating a project. Consumed by the frontend form and the backend orchestrator.",
+  "type": "object",
+  "required": [
+    "name",
+    "niche",
+    "length_minutes",
+    "style",
+    "audience",
+    "language",
+    "upload_time"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Human-friendly project name shown in the dashboard."
+    },
+    "niche": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Content niche or topic, e.g. 'AI tools for creators'."
+    },
+    "length_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "description": "Target video length in minutes."
+    },
+    "style": {
+      "type": "string",
+      "enum": [
+        "educational",
+        "storytelling",
+        "listicle",
+        "vlog",
+        "documentary",
+        "tutorial",
+        "opinion"
+      ],
+      "description": "Content style chosen by the user."
+    },
+    "audience": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Target audience, e.g. 'beginner developers'."
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40,
+      "description": "Language of the script and voiceover, e.g. 'English'."
+    },
+    "upload_time": {
+      "type": "string",
+      "format": "time",
+      "description": "Preferred publish time of day (HH:MM, 24h)."
+    }
+  },
+  "additionalProperties": false,
+  "version": "1.0.0"
+}
