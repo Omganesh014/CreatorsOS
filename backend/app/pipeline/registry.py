@@ -1,13 +1,16 @@
 """Agent registry and pipeline order, shared with the orchestrator."""
 
 from app.pipeline.agents.competitor import CompetitorAgent
+from app.pipeline.agents.footage import FootageAgent
 from app.pipeline.agents.planner import PlannerAgent
 from app.pipeline.agents.quality import QualityAgent
+from app.pipeline.agents.render import RenderAgent
 from app.pipeline.agents.research import ResearchAgent
 from app.pipeline.agents.script import ScriptAgent
 from app.pipeline.agents.seo import SeoAgent
 from app.pipeline.agents.thumbnail import ThumbnailAgent
 from app.pipeline.agents.trend import TrendAgent
+from app.pipeline.agents.tts import TtsAgent
 from app.pipeline.agents.upload import UploadAgent
 from app.pipeline.agents.video import VideoAgent
 from app.pipeline.agents.voice import VoiceAgent
@@ -22,10 +25,17 @@ AGENT_ORDER: list[str] = [
     "seo",
     "voice",
     "video",
+    "tts",
+    "footage",
+    "render",
     "thumbnail",
     "quality",
     "upload",
 ]
+
+# Render-stage agents write files under runs/{run_id}/...; their outputs are
+# run-specific, so the result cache must never serve (or store) them.
+RENDER_STAGES: tuple[str, ...] = ("tts", "footage", "render")
 
 _AGENTS: dict[str, type[Agent]] = {
     agent_class.name: agent_class
@@ -38,6 +48,9 @@ _AGENTS: dict[str, type[Agent]] = {
         SeoAgent,
         VoiceAgent,
         VideoAgent,
+        TtsAgent,
+        FootageAgent,
+        RenderAgent,
         ThumbnailAgent,
         QualityAgent,
         UploadAgent,

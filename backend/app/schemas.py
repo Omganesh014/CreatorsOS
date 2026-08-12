@@ -80,6 +80,7 @@ class AgentResultOut(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
+    artifact_url: str | None = None
     output: dict[str, Any] | None = None
     error: str | None = None
     created_at: datetime
@@ -131,6 +132,7 @@ class RunEvent(BaseModel):
         "agent_started",
         "agent_completed",
         "agent_failed",
+        "agent_progress",
         "run_completed",
         "run_failed",
     ]
@@ -139,4 +141,5 @@ class RunEvent(BaseModel):
     status: MockStatus
     error: str | None = None
     output: dict[str, Any] | None = None
+    progress: float | None = None
     timestamp: str

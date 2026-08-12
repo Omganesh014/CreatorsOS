@@ -21,7 +21,7 @@ from app.pipeline.base import CONTRACT_VERSION, AgentContractError, validate_out
 from app.pipeline.cache import cache_get, cache_set
 from app.pipeline.events import publish_run_event
 from app.pipeline.llm import cost_usd
-from app.pipeline.registry import AGENT_ORDER, get_agent
+from app.pipeline.registry import AGENT_ORDER, RENDER_STAGES, get_agent
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +41,9 @@ def _event(
     status: str = "running",
     error: str | None = None,
     output: dict[str, Any] | None = None,
+    progress: float | None = None,
 ) -> dict[str, Any]:
-    return {
+    event = {
         "type": event_type,
         "run_id": run_id,
         "agent": agent,
@@ -51,10 +52,24 @@ def _event(
         "output": output,
         "timestamp": datetime.now(UTC).isoformat(),
     }
+    if progress is not None:
+        event["progress"] = progress
+    return event
 
 
 def _agent_index(name: str) -> int:
     return AGENT_ORDER.index(name)
+
+
+def _artifact_url(name: str, output: dict[str, Any]) -> str | None:
+    """Render-stage outputs carry the artifact URL; nothing else does."""
+    if name not in RENDER_STAGES or not isinstance(output, dict):
+        return None
+    for key in ("video_url", "audio_url"):
+        value = output.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return None
 
 
 def _mark_failed(
@@ -235,6 +250,18 @@ def run_pipeline(
 
             publish_run_event(run.id, _event(run.id, "agent_started", agent=name))
             agent = get_agent(name)
+            # Per-run context for render-stage agents: where to write artifacts
+            # and a live progress callback that streams to the board.
+            agent.run_id = run_id
+            agent.media_dir = settings.media_dir
+            agent.on_progress = (
+                lambda pct: publish_run_event(
+                    run_id,
+                    _event(run_id, "agent_progress", agent=name, progress=pct),
+                )
+                if name in RENDER_STAGES
+                else None
+            )
             windowed = agent.window_context(context)
             agent_started_at = time.monotonic()
             agent_span = start_span(f"agent.{name}", run_id=run_id, agent=name)
@@ -242,8 +269,9 @@ def run_pipeline(
             # Result cache: identical input windows may reuse a previous
             # result at zero token cost. Reads apply in mock mode too
             # (outputs are deterministic there); writes are real-mode only
-            # so mock outputs never poison the cache.
-            if settings.result_cache_enabled:
+            # so mock outputs never poison the cache. Render-stage agents
+            # are never cached: their outputs are run-specific file paths.
+            if settings.result_cache_enabled and name not in RENDER_STAGES:
                 try:
                     cached = cache_get(name, project_config, windowed)
                 except Exception as exc:  # noqa: BLE001
@@ -299,7 +327,7 @@ def run_pipeline(
                 AGENT_DURATION.labels(agent=name).observe(time.monotonic() - agent_started_at)
                 AGENTS.labels(agent=name, status="completed").inc()
 
-                if llm is not None:
+                if llm is not None and name not in RENDER_STAGES:
                     cache_set(name, project_config, windowed, output)
 
                 usage = getattr(llm, "last_usage", None) if llm is not None else None
@@ -307,6 +335,7 @@ def run_pipeline(
                 output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
 
                 model_used = llm.model_for(agent.model_tier) if llm is not None else None
+                artifact_url = _artifact_url(name, output)
 
                 db.add(
                     AgentResult(
@@ -319,6 +348,7 @@ def run_pipeline(
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
                         cost_usd=cost_usd(input_tokens, output_tokens),
+                        artifact_url=artifact_url,
                         output=output,
                     )
                 )

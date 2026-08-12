@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db, get_sessionmaker
 from app.models import AgentResult, Run
 from app.pipeline.orchestrator import TERMINAL
+from app.pipeline.registry import AGENT_ORDER
 from app.redis import get_redis
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ async def _event_flow(run_id: str) -> AsyncGenerator[dict[str, Any], None]:
                 .order_by(AgentResult.created_at.asc())
                 .all()
             )
+            results.sort(key=lambda r: AGENT_ORDER.index(r.agent))
             for result in results:
                 if result.status == "failed":
                     event = {
@@ -123,9 +125,12 @@ async def _event_flow(run_id: str) -> AsyncGenerator[dict[str, Any], None]:
             raise RuntimeError("redis unavailable")
 
         pubsub = client.pubsub()
-        pubsub.subscribe(f"run:{run_id}")
+        await asyncio.to_thread(pubsub.subscribe, f"run:{run_id}")
         while True:
-            message = pubsub.get_message(timeout=1.0)
+            # pubsub.get_message is blocking and sync; run it in a worker
+            # thread so this async handler never starves the event loop
+            # (a stale/live stream must not stall other connections).
+            message = await asyncio.to_thread(pubsub.get_message, timeout=1.0)
             if message and message["type"] == "message":
                 event = json.loads(message["data"])
                 key = _key(event)

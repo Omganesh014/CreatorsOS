@@ -37,7 +37,8 @@ def test_run_exceeding_budget_fails(client, auth_headers, monkeypatch):
 def test_run_within_budget_completes(client, auth_headers, monkeypatch):
     from app.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "cost_budget_usd", 5.0)
+    # 14 agents x $0.40 = $5.60; budget must sit above that.
+    monkeypatch.setattr(get_settings(), "cost_budget_usd", 6.0)
     monkeypatch.setattr("app.pipeline.orchestrator.cost_usd", lambda i, o: 0.4)
 
     project = make_project(client, auth_headers)

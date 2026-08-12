@@ -1,10 +1,17 @@
 import os
+import tempfile
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["REDIS_URL"] = "redis://localhost:6399/0"
 os.environ["MOCK_DELAY_MS"] = "0"
 os.environ["MOCK_MODE"] = "true"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
+# Tiny render output so pipeline tests stay fast (ffmpeg, 24fps).
+os.environ["RENDER_WIDTH"] = "320"
+os.environ["RENDER_HEIGHT"] = "180"
+# Isolate rendered artifacts per test run (read at Settings() creation, so
+# this must happen before app imports).
+os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="creatoros-test-media-")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -59,7 +66,7 @@ def make_project(client: TestClient, headers: dict | None = None, **overrides) -
     payload = {
         "name": "Test project",
         "niche": "AI tools for creators",
-        "length_minutes": 10,
+        "length_minutes": 1,
         "style": "educational",
         "audience": "beginner creators",
         "language": "English",

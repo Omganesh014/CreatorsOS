@@ -148,6 +148,8 @@ packaging==26.2
     #   limits
     #   opentelemetry-instrumentation
     #   opentelemetry-instrumentation-sqlalchemy
+pillow==12.3.0
+    # via creatoros-backend (pyproject.toml)
 prometheus-client==0.26.0
     # via creatoros-backend (pyproject.toml)
 protobuf==7.35.1
@@ -208,6 +210,7 @@ tenacity==9.1.4
 typing-extensions==4.16.0
     # via
     #   alembic
+    #   anyio
     #   fastapi
     #   google-genai
     #   grpcio
@@ -217,9 +220,11 @@ typing-extensions==4.16.0
     #   opentelemetry-exporter-otlp-proto-http
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
+    #   psycopg
     #   pydantic
     #   pydantic-core
     #   sqlalchemy
+    #   starlette
     #   typing-inspection
 typing-inspection==0.4.2
     # via

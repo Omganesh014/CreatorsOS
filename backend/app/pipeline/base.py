@@ -146,6 +146,52 @@ class QualityOutput(BaseModel):
     approved: bool
 
 
+class TtsSegment(BaseModel):
+    """One narration line timed within the assembled audio track."""
+
+    index: int
+    text: str
+    start_s: float
+    end_s: float
+
+
+class TtsOutput(BaseModel):
+    """Narration audio: a single track with per-line timing for captions."""
+
+    audio_url: str | None = None
+    duration_s: float
+    voice: str
+    # "elevenlabs" when synthesized from a real TTS, "synthetic" in mock mode.
+    source: str = "synthetic"
+    segments: list[TtsSegment] = []
+
+
+class FootageClip(BaseModel):
+    """One scene's visual source, already cut to its on-screen duration."""
+
+    index: int
+    url: str | None = None
+    source: str  # "pexels" | "generated"
+    duration_s: float
+    description: str
+
+
+class FootageOutput(BaseModel):
+    clips: list[FootageClip]
+    total_duration_s: float
+
+
+class RenderOutput(BaseModel):
+    """Final assembled MP4 with burned-in captions."""
+
+    video_url: str | None = None
+    duration_s: float
+    width: int
+    height: int
+    captions: bool = True
+    fps: int = 24
+
+
 class UploadOutput(BaseModel):
     title: str
     description: str
@@ -163,6 +209,9 @@ AGENT_OUTPUTS: dict[str, type[BaseModel]] = {
     "seo": SeoOutput,
     "voice": VoiceOutput,
     "video": VideoOutput,
+    "tts": TtsOutput,
+    "footage": FootageOutput,
+    "render": RenderOutput,
     "thumbnail": ThumbnailOutput,
     "quality": QualityOutput,
     "upload": UploadOutput,
@@ -210,8 +259,19 @@ class Agent(ABC):
     # Prior agent outputs this stage actually needs. ``None`` = all; ``()`` = none.
     input_keys: ClassVar[tuple[str, ...] | None] = None
 
+    # Set by the orchestrator per run (used by render-stage agents: where to
+    # write artifacts, and a callback for live progress events).
+    run_id: str = ""
+    media_dir: str = "media"
+    on_progress: Any = None  # Callable[[float], None] | None
+
     def __init__(self, llm: LLM | None = None) -> None:
         self.llm = llm
+
+    def report_progress(self, pct: float) -> None:
+        """Best-effort live progress (0..100); the board renders it."""
+        if self.on_progress is not None:
+            self.on_progress(max(0.0, min(100.0, pct)))
 
     @abstractmethod
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

@@ -28,7 +28,13 @@ def get_run(run_id: str, db: Session = Depends(get_db)) -> RunDetail:
     run = db.get(Run, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
-    rows = db.query(AgentResult).filter(AgentResult.run_id == run_id).all()
+    rows = (
+        db.query(AgentResult)
+        .filter(AgentResult.run_id == run_id)
+        .order_by(AgentResult.created_at.asc())
+        .all()
+    )
+    rows.sort(key=lambda r: AGENT_ORDER.index(r.agent))
     run_out = RunOut.model_validate(run).model_dump()
     return RunDetail(
         **run_out,

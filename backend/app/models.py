@@ -92,6 +92,8 @@ class AgentResult(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     output: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Rendered artifact served back to the UI (e.g. /media/runs/.../video.mp4).
+    artifact_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

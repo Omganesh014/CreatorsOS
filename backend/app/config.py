@@ -61,6 +61,20 @@ class Settings(BaseSettings):
     quality_approve_threshold: int = 85
     quality_revise_threshold: int = 70
 
+    # --- rendering (V3) ---
+    # ElevenLabs TTS: key + default voice id (Rachel). Missing key -> synthetic
+    # tone narration so the pipeline still produces a playable MP4 in mock mode.
+    elevenlabs_api_key: str = ""
+    elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"
+    # Pexels video search key; missing -> generated scene stills in mock mode.
+    pexels_api_key: str = ""
+    # Directory rendered artifacts (audio, stills, clips, final MP4) live in,
+    # served back to the UI at /media. Relative to the backend working dir
+    # (Docker mounts a named volume here).
+    media_dir: str = "media"
+    render_width: int = 1280
+    render_height: int = 720
+
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),
         env_file_encoding="utf-8",

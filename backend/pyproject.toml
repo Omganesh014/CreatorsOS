@@ -29,6 +29,7 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "prometheus-client>=0.21",
     "sentry-sdk[fastapi]>=2.20",
+    "Pillow>=10.0",
 ]
 
 [project.optional-dependencies]

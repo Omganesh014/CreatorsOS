@@ -14,6 +14,9 @@ EXPECTED_ORDER = [
     "seo",
     "voice",
     "video",
+    "tts",
+    "footage",
+    "render",
     "thumbnail",
     "quality",
     "upload",
@@ -50,6 +53,8 @@ def test_agent_registry_instantiates_and_mocks_every_stage():
     for name in AGENT_ORDER:
         agent = get_agent(name)
         assert agent.name == name
+        agent.run_id = "registry-test"
+        agent.media_dir = "media"
         output = validate_output(name, agent.mock(config, context))
         context[name] = output
     assert context["upload"]["visibility"] == "private"

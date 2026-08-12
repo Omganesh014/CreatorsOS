@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -68,6 +70,12 @@ app.include_router(runs.router)
 app.include_router(stream.router)
 app.include_router(api_keys.router)
 app.include_router(system.router)
+
+# Rendered artifacts (narration, stills, clips, final MP4) are served from
+# MEDIA_DIR; render-stage agents write under <media_dir>/runs/<run_id>/<agent>.
+_media_root = Path(settings.media_dir)
+_media_root.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=_media_root), name="media")
 
 
 @app.get("/health", tags=["health"])
