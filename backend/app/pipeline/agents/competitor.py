@@ -12,7 +12,7 @@ from app.pipeline.tools import youtube_search
 class CompetitorAgent(Agent):
     name = "competitor"
     description = "Analyzes competing videos and names a differentiator."
-    input_keys = ()
+    input_keys = ("trend", "research")
 
     def gather_tools(self, config: dict[str, Any], context: dict[str, Any]) -> str:
         niche = config.get("niche", "")
@@ -20,7 +20,7 @@ class CompetitorAgent(Agent):
         if not hits:
             return ""
         lines = [f"- {h['title']} (channel: {h.get('channel', '?')})" for h in hits]
-        return f"Competing videos for {niche!r}:\n" + "\n".join(lines)
+        return f"[YouTube] Competing videos for {niche!r}:\n" + "\n".join(lines)
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         niche = config["niche"]

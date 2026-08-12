@@ -75,6 +75,8 @@ class AgentResultOut(BaseModel):
     agent: str
     status: MockStatus
     contract_version: int = 1
+    prompt_version: str = "1.0"
+    model: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0

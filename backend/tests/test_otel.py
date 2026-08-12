@@ -1,30 +1,15 @@
-"""OTel: strictly no-op without an endpoint; spans carry run context when on."""
+"""OTel: strictly no-op without an endpoint; spans carry run context when on.
+
+Note on ordering: the SDK 1.44 ``set_tracer_provider`` refuses to override an
+already-set provider, so the noop test must run before any test configures
+one, and tests that need their own tracing patch ``otel.tracer`` instead of
+touching the global provider.
+"""
 
 from unittest.mock import patch
 
 from app import otel
 from app.observability import request_id_var, run_id_var
-
-
-def test_setup_otel_noop_without_endpoint(monkeypatch) -> None:
-    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
-    assert otel.setup_otel() is False
-
-
-def test_setup_otel_with_endpoint_uses_settings_app_version(monkeypatch) -> None:
-    """Regression: setup_otel once crashed on `settings.app_version`, which
-    did not exist on Settings. With an endpoint set it must configure a
-    provider carrying the version without raising."""
-    from opentelemetry import trace
-
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
-    monkeypatch.setenv("OTEL_SERVICE_NAME", "creatoros-test")
-    with patch.object(otel, "_configured", False):
-        assert otel.setup_otel() is True
-        provider = trace.get_tracer_provider()
-        assert provider.resource.attributes["service.version"] == "0.1.0"
-        assert provider.resource.attributes["service.name"] == "creatoros-test"
-    otel._configured = False
 
 
 def test_start_span_noop_returns_valid_span_without_otel(monkeypatch) -> None:
@@ -36,8 +21,9 @@ def test_start_span_noop_returns_valid_span_without_otel(monkeypatch) -> None:
 
 
 def test_start_span_carries_correlation_attributes() -> None:
-    from opentelemetry import trace
     from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.trace import StatusCode
 
     provider = TracerProvider()
     captured: list = []
@@ -53,15 +39,12 @@ def test_start_span_carries_correlation_attributes() -> None:
         def force_flush(self, timeout_millis: float = 100) -> bool:
             return True
 
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-
     provider.add_span_processor(SimpleSpanProcessor(_Exporter()))
-    trace.set_tracer_provider(provider)
 
     run_token = run_id_var.set("run-9")
     req_token = request_id_var.set("req-9")
     try:
-        with patch.object(otel, "_configured", True):
+        with patch("app.otel.tracer", lambda name="creatoros": provider.get_tracer(name)):
             span = otel.start_span("llm.json", model="gemini-x", input_chars=42)
             span.set_attribute("input_tokens", 7)
             otel.span_error(span, ValueError("provider timeout"))
@@ -70,8 +53,6 @@ def test_start_span_carries_correlation_attributes() -> None:
         run_id_var.reset(run_token)
         request_id_var.reset(req_token)
 
-    from opentelemetry.trace import StatusCode
-
     assert captured, "span must be exported"
     attrs = dict(captured[0].attributes)
     assert attrs["run_id"] == "run-9"
@@ -79,3 +60,25 @@ def test_start_span_carries_correlation_attributes() -> None:
     assert attrs["model"] == "gemini-x"
     assert attrs["input_tokens"] == 7
     assert captured[0].status.status_code is StatusCode.ERROR
+
+
+def test_setup_otel_noop_without_endpoint(monkeypatch) -> None:
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    assert otel.setup_otel() is False
+
+
+def test_setup_otel_with_endpoint_uses_settings_app_version(monkeypatch) -> None:
+    """Regression: setup_otel once crashed on `settings.app_version`, which
+    did not exist on Settings. With an endpoint set it must configure a
+    provider carrying the version without raising. Kept last: it installs
+    the global TracerProvider, which SDK 1.44 refuses to replace."""
+    from opentelemetry import trace
+
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
+    monkeypatch.setenv("OTEL_SERVICE_NAME", "creatoros-test")
+    with patch.object(otel, "_configured", False):
+        assert otel.setup_otel() is True
+        provider = trace.get_tracer_provider()
+        assert provider.resource.attributes["service.version"] == "0.1.0"
+        assert provider.resource.attributes["service.name"] == "creatoros-test"
+    otel._configured = False

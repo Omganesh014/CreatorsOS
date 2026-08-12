@@ -8,7 +8,7 @@ from app.pipeline.base import Agent
 class ThumbnailAgent(Agent):
     name = "thumbnail"
     description = "Designs the thumbnail concept: text, style, colors, composition."
-    input_keys = ("script",)
+    input_keys = ("script", "seo")
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         style_map = {

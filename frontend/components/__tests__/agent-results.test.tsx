@@ -10,8 +10,15 @@ const outputs: Record<AgentName, AgentOutput> = {
     angle: "the hidden playbook",
     score: 84,
   },
+  planner: {
+    focus: "Research focus",
+    queries: [
+      { query: "Query one", rationale: "Rationale one", source: "web", priority: 5 },
+    ],
+  },
   research: {
     facts: [{ claim: "Fact claim", source: "source report" }],
+    claims: [],
     summary: "Research summary",
   },
   competitor: {
@@ -53,7 +60,9 @@ const outputs: Record<AgentName, AgentOutput> = {
     composition: "Subject left",
   },
   quality: {
+    dimensions: [{ name: "Accuracy", score: 90 }],
     score: 9,
+    decision: "approve",
     issues: ["An issue"],
     fixes: ["A fix"],
     approved: true,

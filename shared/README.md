@@ -19,5 +19,14 @@ The orchestrator runs agents strictly in order, and each agent's input is the
 accumulated context of the project config plus all previous agents' outputs:
 
 ```
-trend → research → competitor → script → seo → voice → video → thumbnail → quality → upload
+trend → planner → research → competitor → script → seo → voice → video → thumbnail → quality → upload
 ```
+
+## Prompt & artifact versioning
+
+Each `AgentResult` records `contract_version`, `prompt_version`, and `model`
+so any output change can be traced to the exact prompt lineage (migration
+`0005`). Research emits *verified claims* (evidence pipeline: query plan →
+search → dedup → source-quality scoring → claim extraction → cross-source
+verification) and quality is a multi-dimension production gate
+(approve / revise / regenerate thresholds at 85 / 70).

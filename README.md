@@ -99,7 +99,10 @@ video package.
 
 ## Verification status (current)
 
-- Backend: **`pytest -q` → 90 passed**; `ruff check app tests` clean.
+- Backend: **`pytest -q` → 112 passed**; `ruff check app tests eval` clean.
+- Evaluation harness: `python -m eval.evaluate` runs the pipeline over
+  `backend/eval/dataset.jsonl` and reports research verification quality +
+  production-gate scores per topic (see `backend/eval/README.md`).
 - Migrations: `alembic upgrade head` + `alembic check` clean on a fresh DB.
 - Worker imports and starts with logging configured.
 - Frontend: `npm run lint`, `npx tsc --noEmit`, `npm test` (15), and

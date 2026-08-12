@@ -82,6 +82,12 @@ class AgentResult(Base):
     agent: Mapped[str] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(20))
     contract_version: Mapped[int] = mapped_column(Integer, default=CONTRACT_VERSION)
+    # Prompt lineage: the exact agent prompt_version used to produce this
+    # artifact (migration 0005). Ties output regressions to prompt text.
+    prompt_version: Mapped[str] = mapped_column(
+        String(16), default="1.0", server_default="1.0"
+    )
+    model: Mapped[str | None] = mapped_column(String(64), nullable=True)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)

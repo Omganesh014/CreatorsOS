@@ -1,0 +1,10 @@
+{"id": "t001", "niche": "AI video editing", "length_minutes": 10, "style": "educational", "audience": "solo creators", "expects": ["verifiable tool claims", "adoption data", "editing-workflow pain points"]}
+{"id": "t002", "niche": "Notion productivity", "length_minutes": 8, "style": "tutorial", "audience": "students", "expects": ["feature facts", "comparison data", "study-habit claims"]}
+{"id": "t003", "niche": "budget travel in Europe", "length_minutes": 12, "style": "storytelling", "audience": "young professionals", "expects": ["cost data", "seasonality facts", "destination claims"]}
+{"id": "t004", "niche": "home workouts without equipment", "length_minutes": 15, "style": "tutorial", "audience": "busy parents", "expects": ["exercise-safety facts", "routine evidence", "health claims"]}
+{"id": "t005", "niche": "self-hosted AI assistants", "length_minutes": 10, "style": "educational", "audience": "developers", "expects": ["hardware requirements", "open-source project facts", "cost comparisons"]}
+{"id": "t006", "niche": "side-hustle freelancing", "length_minutes": 9, "style": "listicle", "audience": "career changers", "expects": ["earnings data", "platform rules", "tax facts"]}
+{"id": "t007", "niche": "electric bikes commuting", "length_minutes": 11, "style": "documentary", "audience": "urban commuters", "expects": ["range claims", "regulatory facts", "cost-of-ownership data"]}
+{"id": "t008", "niche": "crypto for beginners", "length_minutes": 8, "style": "educational", "audience": "retail investors", "expects": ["regulatory facts", "market data", "risk claims"]}
+{"id": "t009", "niche": "vegetarian meal prep", "length_minutes": 10, "style": "tutorial", "audience": "busy professionals", "expects": ["nutrition facts", "storage-safety claims", "cost data"]}
+{"id": "t010", "niche": "indie game development", "length_minutes": 12, "style": "storytelling", "audience": "aspiring developers", "expects": ["industry stats", "engine facts", "revenue-share claims"]}

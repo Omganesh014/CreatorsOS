@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    # Stronger tier for synthesis/critical stages (research, script, quality).
+    gemini_model_strong: str = "gemini-2.5-pro"
     mock_delay_ms: int = 200
     mock_mode: bool | None = None
     agent_timeout_s: int = 240
@@ -48,6 +50,16 @@ class Settings(BaseSettings):
     youtube_api_key: str = ""
     web_search_provider: str = "none"
     web_search_api_key: str = ""
+
+    # --- evidence pipeline (research) ---
+    research_max_rounds: int = 2
+    research_queries_per_round: int = 3
+    evidence_min_items: int = 4
+    evidence_min_verified: int = 2
+
+    # --- production gate (quality) ---
+    quality_approve_threshold: int = 85
+    quality_revise_threshold: int = 70
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),

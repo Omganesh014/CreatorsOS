@@ -12,6 +12,7 @@ export type EventType =
 
 export type AgentName =
   | "trend"
+  | "planner"
   | "research"
   | "competitor"
   | "script"
@@ -103,8 +104,37 @@ export interface Fact {
   source: string;
 }
 
+export interface PlannerQuery {
+  query: string;
+  rationale: string;
+  source: "web" | "youtube";
+  priority: number;
+}
+
+export interface PlannerOutput {
+  focus: string;
+  queries: PlannerQuery[];
+}
+
+export interface ClaimEvidence {
+  source: string;
+  url: string;
+  published_at: string;
+  excerpt: string;
+  quality: number;
+}
+
+export interface VerifiedClaim {
+  claim: string;
+  evidence: ClaimEvidence[];
+  confidence: number;
+  verified: boolean;
+  reasons: string[];
+}
+
 export interface ResearchOutput {
   facts: Fact[];
+  claims: VerifiedClaim[];
   summary: string;
 }
 
@@ -169,8 +199,15 @@ export interface ThumbnailOutput {
   composition: string;
 }
 
-export interface QualityOutput {
+export interface QualityDimension {
+  name: string;
   score: number;
+}
+
+export interface QualityOutput {
+  dimensions: QualityDimension[];
+  score: number;
+  decision: "approve" | "revise" | "regenerate";
   issues: string[];
   fixes: string[];
   approved: boolean;
@@ -186,6 +223,7 @@ export interface UploadOutput {
 
 export type AgentOutput =
   | TrendOutput
+  | PlannerOutput
   | ResearchOutput
   | CompetitorOutput
   | ScriptOutput

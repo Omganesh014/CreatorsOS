@@ -36,21 +36,34 @@ def cost_usd(input_tokens: int, output_tokens: int) -> float:
 
 
 class LLM:
-    """Lazy-initialized Gemini client returning JSON-serializable dicts."""
+    """Lazy-initialized Gemini client returning JSON-serializable dicts.
+
+    Supports cheap/strong model routing: ``model_for(tier)`` maps a pipeline
+    tier to a concrete model so simple classification uses the fast model
+    while synthesis/critical-review stages use the stronger one.
+    """
 
     def __init__(
         self,
         api_key: str,
         model: str,
+        strong_model: str | None = None,
         timeout_ms: int = DEFAULT_TIMEOUT_MS,
         max_retries: int = MAX_RETRIES,
     ) -> None:
         self.api_key = api_key
         self.model = model
+        self.strong_model = strong_model or model
         self.timeout_ms = timeout_ms
         self.max_retries = max_retries
         self._client: Any | None = None
         self.last_usage: Any | None = None
+
+    def model_for(self, tier: str | None) -> str:
+        """Resolve a model tier ("default" | "strong") to a concrete model."""
+        if tier == "strong":
+            return self.strong_model
+        return self.model
 
     def _client_ref(self) -> Any:
         if self._client is None:
@@ -63,21 +76,22 @@ class LLM:
             )
         return self._client
 
-    def json(self, prompt: str, schema: type | dict[str, Any] | None = None) -> dict[str, Any]:
+    def json(self, prompt: str, schema: type | dict[str, Any] | None = None, model: str | None = None) -> dict[str, Any]:  # noqa: E501 - long public signature
         """Return a JSON dict for ``prompt``, retrying transient failures.
 
         ``schema`` (optional) is a Pydantic model class or JSON Schema dict
         passed as ``response_schema`` so Gemini enforces the shape.
+        ``model`` overrides the default model for this call (model routing).
         """
         from app.metrics import LLM_CALLS, LLM_COST, LLM_TOKENS
         from app.otel import span_error, start_span
 
-        span = start_span("llm.json", model=self.model, input_chars=len(prompt))
+        span = start_span("llm.json", model=model or self.model, input_chars=len(prompt))
         last_error: Exception | None = None
         try:
             for attempt in range(self.max_retries):
                 try:
-                    result = self._generate_once(prompt, schema)
+                    result = self._generate_once(prompt, schema, model)
                     usage = getattr(self, "last_usage", None)
                     if usage is not None:
                         input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -89,7 +103,7 @@ class LLM:
                         LLM_COST.inc(cost_usd(input_tokens, output_tokens))
                     return result
                 except LLMError as exc:
-                    LLM_CALLS.labels(model=self.model).inc()
+                    LLM_CALLS.labels(model=model or self.model).inc()
                     last_error = exc
                     if attempt == self.max_retries - 1:
                         break
@@ -109,14 +123,19 @@ class LLM:
         finally:
             span.end()
 
-    def _generate_once(self, prompt: str, schema: type | dict[str, Any] | None) -> dict[str, Any]:
+    def _generate_once(
+        self,
+        prompt: str,
+        schema: type | dict[str, Any] | None,
+        model: str | None = None,
+    ) -> dict[str, Any]:
         client = self._client_ref()
         config: dict[str, Any] = {"response_mime_type": "application/json"}
         if schema is not None:
             config["response_schema"] = schema
         try:
             response = client.models.generate_content(
-                model=self.model,
+                model=model or self.model,
                 contents=prompt,
                 config=config,
             )

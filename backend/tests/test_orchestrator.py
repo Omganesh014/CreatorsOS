@@ -7,6 +7,7 @@ from app.pipeline.registry import AGENT_ORDER, get_agent
 
 EXPECTED_ORDER = [
     "trend",
+    "planner",
     "research",
     "competitor",
     "script",

@@ -45,7 +45,12 @@ def test_youtube_search_parses_snippet(monkeypatch, settings_factory):
     assert videos[0]["video_id"] == "abc123"
 
 
-def test_youtube_search_missing_key_returns_empty(settings_factory):
+def test_youtube_search_missing_key_returns_empty(monkeypatch, settings_factory):
+    # hermetic: force a keyless settings so a real key in .env cannot leak
+    monkeypatch.setattr(
+        "app.pipeline.tools.get_settings",
+        lambda: settings_factory(youtube_api_key=""),
+    )
     assert youtube_search("anything") == []
 
 
@@ -124,7 +129,12 @@ def test_web_search_tavily(monkeypatch, settings_factory):
     assert hits == [{"title": "R", "url": "https://example.com", "snippet": "snip"}]
 
 
-def test_web_search_unconfigured_returns_empty(settings_factory):
+def test_web_search_unconfigured_returns_empty(monkeypatch, settings_factory):
+    # hermetic: force an unconfigured provider so a real key in .env cannot leak
+    monkeypatch.setattr(
+        "app.pipeline.tools.get_settings",
+        lambda: settings_factory(web_search_provider="none", web_search_api_key=""),
+    )
     assert web_search("query") == []
 
 
@@ -236,7 +246,10 @@ def test_trend_gather_tools_includes_trending(monkeypatch, settings_factory):
     assert "T (channel: C" in text
 
 
-def test_trend_gather_tools_empty_when_no_tools(settings_factory):
+def test_trend_gather_tools_empty_when_no_tools(monkeypatch, settings_factory):
+    monkeypatch.setattr(
+        "app.pipeline.tools.get_settings", lambda: settings_factory(youtube_api_key="")
+    )
     assert trend.TrendAgent().gather_tools({"niche": "AI"}, {}) == ""
 
 
@@ -246,10 +259,23 @@ def test_research_gather_tools_cites_sources(monkeypatch, settings_factory):
         lambda *a, **k: [{"title": "Doc", "url": "https://example.com", "snippet": "x"}],
     )
     text = research.ResearchAgent().gather_tools(
-        {"niche": "AI"}, {"trend": {"angle": "angular"}}
+        {"niche": "AI"},
+        {
+            "trend": {"angle": "angular"},
+            "planner": {
+                "queries": [
+                    {
+                        "query": "angular trend stats",
+                        "rationale": "primary",
+                        "source": "web",
+                        "priority": 1,
+                    }
+                ]
+            },
+        },
     )
     assert "https://example.com" in text
-    assert "angular" in text
+    assert text != "(no evidence gathered)"
 
 
 def test_real_prompt_embeds_tool_findings(monkeypatch):
@@ -261,7 +287,7 @@ def test_real_prompt_embeds_tool_findings(monkeypatch):
         lambda *a, **k: [{"title": "Hot", "channel": "C", "view_count": 1}],
     )
     prompt = trend.TrendAgent().real_prompt({"niche": "AI"}, {})
-    assert "Ground truth from tools" in prompt
+    assert "ground truth from tools" in prompt
     assert "Hot" in prompt
 
 

@@ -9,6 +9,7 @@ class ScriptAgent(Agent):
     name = "script"
     description = "Writes the video script: hook, sections, and call to action."
     input_keys = ("trend", "research", "competitor")
+    model_tier = "strong"
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         tre = context["trend"]

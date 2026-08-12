@@ -2,6 +2,7 @@ import type { AgentName, AgentStatus } from "./types";
 
 export const AGENT_ORDER: AgentName[] = [
   "trend",
+  "planner",
   "research",
   "competitor",
   "script",
@@ -24,6 +25,11 @@ export const AGENT_META: Record<AgentName, AgentMeta> = {
     id: "trend",
     role: "Trend",
     description: "Find the winning angle",
+  },
+  planner: {
+    id: "planner",
+    role: "Planner",
+    description: "Plan the research queries",
   },
   research: {
     id: "research",
@@ -73,7 +79,8 @@ export const AGENT_META: Record<AgentName, AgentMeta> = {
 };
 
 export const PIPELINE_EDGES: Array<[AgentName, AgentName]> = [
-  ["trend", "research"],
+  ["trend", "planner"],
+  ["planner", "research"],
   ["research", "competitor"],
   ["competitor", "script"],
   ["script", "seo"],
@@ -86,10 +93,10 @@ export const PIPELINE_EDGES: Array<[AgentName, AgentName]> = [
 
 // Snake layout: row 0 left→right, row 1 right→left.
 const X_START = 0;
-const X_GAP = 170;
+const X_GAP = 140;
 const ROW_0_Y = 0;
 const ROW_1_Y = 150;
-const TOP_ROW: AgentName[] = ["trend", "research", "competitor", "script", "seo"];
+const TOP_ROW: AgentName[] = ["trend", "planner", "research", "competitor", "script", "seo"];
 const BOTTOM_ROW: AgentName[] = ["upload", "quality", "thumbnail", "video", "voice"];
 
 export function isTopRow(name: AgentName): boolean {

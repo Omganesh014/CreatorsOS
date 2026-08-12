@@ -1,6 +1,7 @@
 """Agent registry and pipeline order, shared with the orchestrator."""
 
 from app.pipeline.agents.competitor import CompetitorAgent
+from app.pipeline.agents.planner import PlannerAgent
 from app.pipeline.agents.quality import QualityAgent
 from app.pipeline.agents.research import ResearchAgent
 from app.pipeline.agents.script import ScriptAgent
@@ -14,6 +15,7 @@ from app.pipeline.base import Agent
 
 AGENT_ORDER: list[str] = [
     "trend",
+    "planner",
     "research",
     "competitor",
     "script",
@@ -29,6 +31,7 @@ _AGENTS: dict[str, type[Agent]] = {
     agent_class.name: agent_class
     for agent_class in (
         TrendAgent,
+        PlannerAgent,
         ResearchAgent,
         CompetitorAgent,
         ScriptAgent,

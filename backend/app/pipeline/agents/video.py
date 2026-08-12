@@ -8,7 +8,7 @@ from app.pipeline.base import Agent
 class VideoAgent(Agent):
     name = "video"
     description = "Plans scenes with visuals and durations."
-    input_keys = ("script",)
+    input_keys = ("script", "voice")
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         script = context["script"]

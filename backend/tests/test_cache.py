@@ -73,6 +73,7 @@ def test_cache_hit_skips_agent_but_persists_result(client, auth_headers, monkeyp
     research_result = next(r for r in detail["results"] if r["agent"] == "research")
     assert research_result["output"] == {
         "facts": [{"claim": "cached", "source": "cache"}],
+        "claims": [],
         "summary": "s",
     }
     assert research_result["cost_usd"] == 0

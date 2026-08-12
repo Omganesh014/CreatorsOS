@@ -28,9 +28,9 @@ class TrendAgent(Agent):
         niche_hits = _format(youtube_search(f"{niche} 2026"))
         parts = []
         if trending:
-            parts.append(f"Most popular videos right now (US):\n{trending}")
+            parts.append(f"[YouTube] Most popular videos right now (US):\n{trending}")
         if niche_hits:
-            parts.append(f"Top search results for {niche!r}:\n{niche_hits}")
+            parts.append(f"[YouTube] Top search results for {niche!r}:\n{niche_hits}")
         return "\n\n".join(parts)
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

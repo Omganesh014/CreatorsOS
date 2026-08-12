@@ -17,7 +17,7 @@ from app.config import get_settings
 from app.db import get_sessionmaker
 from app.models import AgentResult, Run
 from app.observability import run_id_var, sentry_tag
-from app.pipeline.base import AgentContractError, validate_output
+from app.pipeline.base import CONTRACT_VERSION, AgentContractError, validate_output
 from app.pipeline.cache import cache_get, cache_set
 from app.pipeline.events import publish_run_event
 from app.pipeline.llm import cost_usd
@@ -70,6 +70,7 @@ def _mark_failed(
             agent=name,
             status="failed",
             contract_version=agent_version,
+            prompt_version=get_agent(name).prompt_version,
             error=str(exc),
         )
     )
@@ -102,7 +103,8 @@ def _fail_run(
                 run_id=run.id,
                 agent=agent,
                 status="failed",
-                contract_version=1,
+                contract_version=CONTRACT_VERSION,
+                prompt_version=get_agent(agent).prompt_version,
                 error=reason,
             )
         )
@@ -213,7 +215,11 @@ def run_pipeline(
         if not settings.mock:
             from app.pipeline.llm import LLM
 
-            llm = LLM(settings.gemini_api_key, settings.gemini_model)
+            llm = LLM(
+                settings.gemini_api_key,
+                settings.gemini_model,
+                strong_model=settings.gemini_model_strong,
+            )
 
         executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent")
         for name in AGENT_ORDER[start_index:]:
@@ -252,6 +258,7 @@ def run_pipeline(
                             agent=name,
                             status="completed",
                             contract_version=agent.contract_version,
+                            prompt_version=agent.prompt_version,
                             output=output,
                         )
                     )
@@ -299,12 +306,16 @@ def run_pipeline(
                 input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
                 output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
 
+                model_used = llm.model_for(agent.model_tier) if llm is not None else None
+
                 db.add(
                     AgentResult(
                         run_id=run_id,
                         agent=name,
                         status="completed",
                         contract_version=agent.contract_version,
+                        prompt_version=agent.prompt_version,
+                        model=model_used,
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
                         cost_usd=cost_usd(input_tokens, output_tokens),

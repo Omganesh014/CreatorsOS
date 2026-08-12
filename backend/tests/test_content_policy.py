@@ -7,7 +7,19 @@ from conftest import make_project
 from app.pipeline.agents.quality import QualityAgent
 
 DISAPPROVING = {
+    "dimensions": [
+        {"name": "Accuracy", "score": 45},
+        {"name": "Research quality", "score": 30},
+        {"name": "Hook", "score": 20},
+        {"name": "Retention potential", "score": 15},
+        {"name": "Originality", "score": 40},
+        {"name": "SEO", "score": 25},
+        {"name": "Policy safety", "score": 60},
+        {"name": "Citation quality", "score": 10},
+        {"name": "Thumbnail appeal", "score": 50},
+    ],
     "score": 3,
+    "decision": "regenerate",
     "issues": ["unsafe claim"],
     "fixes": ["remove the claim"],
     "approved": False,
