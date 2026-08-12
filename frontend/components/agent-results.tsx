@@ -7,18 +7,22 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { resolveMediaUrl } from "@/lib/api";
 import { downloadTextFile, scriptToMarkdown } from "@/lib/script";
 import type {
   AgentName,
   AgentOutput,
   AgentResult,
   CompetitorOutput,
+  FootageOutput,
   QualityOutput,
+  RenderOutput,
   ResearchOutput,
   ScriptOutput,
   SeoOutput,
   ThumbnailOutput,
   TrendOutput,
+  TtsOutput,
   UploadOutput,
   VideoOutput,
   VoiceOutput,
@@ -313,19 +317,39 @@ function ThumbnailView({ output }: { output: ThumbnailOutput }) {
 
 function QualityView({ output }: { output: QualityOutput }) {
   const scoreColor =
-    output.score >= 8
+    output.score >= 85
       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-      : output.score >= 6
+      : output.score >= 70
         ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
         : "bg-red-500/15 text-red-700 dark:text-red-300";
+  const decisionLabel =
+    output.decision === "approve"
+      ? "Approved"
+      : output.decision === "revise"
+        ? "Needs revision"
+        : "Regenerate";
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <Section label="Score">
-          <p className="text-lg font-semibold">{output.score}/10</p>
+        <Section label="Quality score">
+          <p className="text-lg font-semibold">{output.score} / 100</p>
         </Section>
-        <Badge className={scoreColor}>{output.score >= 8 ? "Approved" : "Needs review"}</Badge>
+        <Badge className={scoreColor}>{decisionLabel}</Badge>
       </div>
+      {output.dimensions.length > 0 && (
+        <Section label={`Dimensions (${output.dimensions.length})`}>
+          <ul className="space-y-1.5">
+            {output.dimensions.map((dimension, i) => (
+              <li key={i} className="flex items-center justify-between gap-2">
+                <span>{dimension.name}</span>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {dimension.score} / 100
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {output.issues.length > 0 && (
         <Section label="Issues">
           <ul className="space-y-1">
@@ -348,6 +372,116 @@ function QualityView({ output }: { output: QualityOutput }) {
           </ul>
         </Section>
       )}
+    </div>
+  );
+}
+
+function TtsView({ output }: { output: TtsOutput }) {
+  const audioUrl = resolveMediaUrl(output.audio_url);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-start gap-2">
+        <Section label={`Duration · ${formatDuration(output.duration_s)}`}>
+          <p className="flex items-center gap-2">
+            <span>{output.voice}</span>
+            <Badge variant="secondary" className="text-xs">
+              {output.source}
+            </Badge>
+          </p>
+        </Section>
+      </div>
+      {audioUrl && (
+        <audio
+          controls
+          src={audioUrl}
+          preload="none"
+          className="w-full"
+          data-testid="tts-audio"
+        />
+      )}
+      <Section label={`Segments (${output.segments.length})`}>
+        <ul className="space-y-1">
+          {output.segments.map((segment) => (
+            <li key={segment.index} className="flex items-start justify-between gap-3 text-xs">
+              <span className="shrink-0 font-mono text-muted-foreground">
+                {formatDuration(segment.start_s)}–{formatDuration(segment.end_s)}
+              </span>
+              <span className="text-right">{segment.text}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
+function FootageView({ output }: { output: FootageOutput }) {
+  return (
+    <div className="space-y-3">
+      <Section label={`Total duration · ${formatDuration(output.total_duration_s)}`}>
+        <p>
+          {output.clips.length} clip{output.clips.length === 1 ? "" : "s"} sourced
+        </p>
+      </Section>
+      <ul className="space-y-2">
+        {output.clips.map((clip) => (
+          <li key={clip.index} className="rounded-lg border px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium">Clip {clip.index + 1}</p>
+              <Badge variant="secondary" className="text-xs">
+                {clip.source}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">{clip.description}</p>
+            <p className="mt-1 font-mono text-xs text-muted-foreground">
+              {formatDuration(clip.duration_s)}
+            </p>
+            {clip.url && (
+              <a
+                href={resolveMediaUrl(clip.url) ?? undefined}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 block break-all font-mono text-xs text-primary hover:underline"
+              >
+                {clip.url}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RenderView({ output }: { output: RenderOutput }) {
+  const videoUrl = resolveMediaUrl(output.video_url);
+  return (
+    <div className="space-y-3">
+      {videoUrl && (
+        <video
+          controls
+          src={videoUrl}
+          preload="metadata"
+          className="max-h-72 w-full rounded-lg border bg-black"
+          data-testid="render-video"
+        />
+      )}
+      <div className="flex flex-wrap items-start gap-2">
+        <Section label="Duration">
+          <p>{formatDuration(output.duration_s)}</p>
+        </Section>
+        <Section label="Resolution">
+          <p>
+            {output.width} × {output.height}
+          </p>
+        </Section>
+        <Section label="FPS">
+          <p>{output.fps}</p>
+        </Section>
+        <Section label="Captions">
+          <p>{output.captions ? "Burned in" : "None"}</p>
+        </Section>
+      </div>
     </div>
   );
 }
@@ -396,6 +530,12 @@ function AgentView({ agent, output }: { agent: AgentName; output: AgentOutput })
       return <VoiceView output={output as VoiceOutput} />;
     case "video":
       return <VideoView output={output as VideoOutput} />;
+    case "tts":
+      return <TtsView output={output as TtsOutput} />;
+    case "footage":
+      return <FootageView output={output as FootageOutput} />;
+    case "render":
+      return <RenderView output={output as RenderOutput} />;
     case "thumbnail":
       return <ThumbnailView output={output as ThumbnailOutput} />;
     case "quality":

@@ -13,6 +13,7 @@ import type {
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const KEY_STORAGE = "creatoros-api-key";
+const KEY_EVENT = "creatoros:key-change";
 
 export function getApiKey(): string | null {
   if (typeof window === "undefined") return null;
@@ -21,6 +22,21 @@ export function getApiKey(): string | null {
 
 export function setApiKey(key: string): void {
   window.localStorage.setItem(KEY_STORAGE, key);
+  window.dispatchEvent(new Event(KEY_EVENT));
+}
+
+export function removeApiKey(): void {
+  window.localStorage.removeItem(KEY_STORAGE);
+  window.dispatchEvent(new Event(KEY_EVENT));
+}
+
+export function subscribeApiKey(cb: () => void): () => void {
+  window.addEventListener("storage", cb);
+  window.addEventListener(KEY_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(KEY_EVENT, cb);
+  };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -112,6 +128,12 @@ export function runEventsUrl(runId: string): string {
 export function runWsUrl(runId: string): string {
   const base = API_URL.replace(/^http/, "ws");
   return `${base}/runs/${runId}/ws`;
+}
+
+export function resolveMediaUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  return `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 export function getProjectStats(projectId: string): Promise<ProjectStats> {

@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 
 import { getRun, runEventsUrl, runWsUrl } from "@/lib/api";
 import {
+  AGENT_ACCENTS,
   AGENT_META,
   AGENT_ORDER,
   PIPELINE_EDGES,
@@ -36,28 +37,56 @@ interface AgentNodeData extends Record<string, unknown> {
   leftToRight: boolean;
 }
 
+const STATUS_GLOW: Record<AgentStatus, string> = {
+  pending: "",
+  running: "box-shadow: 0 0 18px oklch(0.7 0.16 220 / 0.5);",
+  completed: "box-shadow: 0 0 18px oklch(0.75 0.18 160 / 0.4);",
+  failed: "box-shadow: 0 0 18px oklch(0.7 0.2 25 / 0.4);",
+  cancelled: "box-shadow: 0 0 18px oklch(0.75 0.17 75 / 0.4);",
+};
+
 function AgentNode({ data }: NodeProps<Node<AgentNodeData>>) {
-  const { role, description, status, leftToRight } = data;
+  const { name, role, description, status, leftToRight } = data;
+  const accent = AGENT_ACCENTS[name];
+  const done = status === "completed";
+  const isRunning = status === "running";
   return (
     <div
-      className={`w-36 rounded-xl border-2 px-3 py-2 text-left shadow-sm backdrop-blur transition-colors ${STATUS_NODE_STYLES[status]}`}
+      className={`relative w-36 rounded-xl border-2 px-3 py-2 text-left transition-all duration-300 ${STATUS_NODE_STYLES[status]}`}
+      style={{
+        ...(done || isRunning ? { borderColor: accent } : {}),
+        ...(STATUS_GLOW[status] ? { boxShadow: STATUS_GLOW[status] } : {}),
+        ...(done || isRunning ? { background: `color-mix(in oklab, ${accent} 12%, transparent)` } : {}),
+      }}
     >
+      {done && (
+        <span
+          className="pointer-events-none absolute inset-0 rounded-xl opacity-0 transition-opacity duration-300 hover:opacity-100"
+          aria-hidden
+        />
+      )}
       <Handle
         type="target"
         position={leftToRight ? Position.Left : Position.Right}
-        className="!size-2 !border-0 !bg-border"
+        className="!size-2 !border-0"
+        style={{ background: accent }}
       />
       <div className="flex items-center justify-between gap-1">
         <span className="text-sm font-semibold">{role}</span>
         <span
-          className={`size-2 shrink-0 rounded-full ${status === "running" ? "animate-ping bg-sky-500" : status === "completed" ? "bg-emerald-500" : status === "failed" ? "bg-red-500" : status === "cancelled" ? "bg-amber-500" : "bg-muted-foreground/40"}`}
+          className="size-2 shrink-0 rounded-full"
+          style={{
+            background: done || isRunning ? accent : "oklch(0.5 0.03 252)",
+            boxShadow: done || isRunning ? `0 0 8px ${accent}` : "none",
+          }}
         />
       </div>
       <p className="mt-0.5 text-[0.7rem] leading-tight text-muted-foreground">{description}</p>
       <Handle
         type="source"
         position={leftToRight ? Position.Right : Position.Left}
-        className="!size-2 !border-0 !bg-border"
+        className="!size-2 !border-0"
+        style={{ background: accent }}
       />
     </div>
   );
@@ -186,6 +215,9 @@ export function PipelineBoard({
       if (!mounted) return;
       applyEvent(event);
       if (event.type === "run_completed" || event.type === "run_failed") {
+        notifyTerminal(
+          event.type === "run_completed" ? "completed" : (event.status ?? "failed"),
+        );
         clearPoll();
         closeTransports();
       }
@@ -264,48 +296,66 @@ export function PipelineBoard({
         target,
         type: "smoothstep",
         animated: true,
-        style: { strokeWidth: 2 },
+        style: {
+          strokeWidth: 2.5,
+          stroke: AGENT_ACCENTS[source],
+          opacity: 0.85,
+        },
       })),
     [],
   );
 
   if (error) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed text-sm text-destructive">
+      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-red-400/30 bg-red-500/5 text-sm text-red-300">
         Failed to load run: {error}
       </div>
     );
   }
 
   const currentStatus = run?.status ?? "pending";
+  const doneCount = results.filter((r) => r.status === "completed").length;
+  const progress = Math.round((doneCount / AGENT_ORDER.length) * 100);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm text-muted-foreground">Pipeline status</p>
-          <p className="text-lg font-semibold capitalize">{currentStatus}</p>
+          <p className="text-lg font-semibold capitalize text-white">{currentStatus}</p>
         </div>
-        <Badge className={STATUS_BADGE_STYLES[currentStatus as AgentStatus]}>
-          {results.filter((r) => r.status === "completed").length}/{AGENT_ORDER.length} agents done
-        </Badge>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/10 sm:w-28">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-400 transition-all duration-700"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <Badge className={STATUS_BADGE_STYLES[currentStatus as AgentStatus]}>
+              {doneCount}/{AGENT_ORDER.length} agents
+            </Badge>
+          </div>
+        </div>
       </div>
 
-      <div className="h-[340px] w-full overflow-hidden rounded-xl border bg-background">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          fitView
-          fitViewOptions={{ padding: 0.25 }}
-          proOptions={{ hideAttribution: true }}
-          nodesConnectable={false}
-          nodesDraggable={false}
-          deleteKeyCode={null}
-        >
-          <Background gap={24} size={1} />
-          <Controls showInteractive={false} />
-        </ReactFlow>
+      <div className="gradient-ring rounded-2xl">
+        <div className="h-[300px] w-full overflow-hidden rounded-2xl bg-[oklch(0.13_0.02_252_/_0.6)] sm:h-[380px] lg:h-[420px]">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            fitView
+            fitViewOptions={{ padding: 0.3 }}
+            proOptions={{ hideAttribution: true }}
+            nodesConnectable={false}
+            nodesDraggable={false}
+            deleteKeyCode={null}
+          >
+            <Background gap={28} size={1.2} color="oklch(1 0 0 / 0.08)" />
+            <Controls showInteractive={false} position="bottom-right" />
+          </ReactFlow>
+        </div>
       </div>
     </div>
   );

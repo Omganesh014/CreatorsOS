@@ -53,6 +53,33 @@ const outputs: Record<AgentName, AgentOutput> = {
     scenes: [{ description: "Scene description", duration_s: 125, visuals: ["b-roll"] }],
     total_duration_s: 125,
   },
+  tts: {
+    audio_url: "/media/runs/run-1/tts/narration.mp3",
+    duration_s: 125,
+    voice: "Rachel",
+    source: "elevenlabs",
+    segments: [{ index: 0, text: "Hello", start_s: 0, end_s: 2.5 }],
+  },
+  footage: {
+    clips: [
+      {
+        index: 0,
+        url: "/media/runs/run-1/footage/scene_00.mp4",
+        source: "pexels",
+        duration_s: 30,
+        description: "Drone shot of a coastline",
+      },
+    ],
+    total_duration_s: 30,
+  },
+  render: {
+    video_url: "/media/runs/run-1/render/video.mp4",
+    duration_s: 125,
+    width: 1280,
+    height: 720,
+    captions: true,
+    fps: 24,
+  },
   thumbnail: {
     title_text: "3-6 words",
     style: "clean minimal",
@@ -60,8 +87,11 @@ const outputs: Record<AgentName, AgentOutput> = {
     composition: "Subject left",
   },
   quality: {
-    dimensions: [{ name: "Accuracy", score: 90 }],
-    score: 9,
+    dimensions: [
+      { name: "Accuracy", score: 92 },
+      { name: "Hook", score: 88 },
+    ],
+    score: 90,
     decision: "approve",
     issues: ["An issue"],
     fixes: ["A fix"],
@@ -157,12 +187,46 @@ describe("AgentResultView", () => {
     expect(screen.getByText("#0ea5e9 #ffffff")).toBeInTheDocument();
   });
 
-  it("renders quality verdict with score and issues", () => {
+  it("renders quality verdict with score, dimensions, and issues", () => {
     render(<AgentResultView result={resultFor("quality")} />);
-    expect(screen.getByText("9/10")).toBeInTheDocument();
+    expect(screen.getByText("90 / 100")).toBeInTheDocument();
+    expect(screen.getByText("92 / 100")).toBeInTheDocument();
+    expect(screen.getByText("88 / 100")).toBeInTheDocument();
     expect(screen.getByText("Approved")).toBeInTheDocument();
     expect(screen.getByText("• An issue")).toBeInTheDocument();
     expect(screen.getByText("• A fix")).toBeInTheDocument();
+  });
+
+  it("renders TTS narration with audio player and segments", () => {
+    render(<AgentResultView result={resultFor("tts")} />);
+    expect(screen.getByText(/Duration · 2:05/)).toBeInTheDocument();
+    expect(screen.getByText("Rachel")).toBeInTheDocument();
+    expect(screen.getByText("elevenlabs")).toBeInTheDocument();
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+    expect(
+      screen.getByText((_, element) => element?.textContent === "0:00–0:2.5"),
+    ).toBeInTheDocument();
+    const audio = screen.getByTestId("tts-audio");
+    expect(audio).toHaveAttribute("src", "http://localhost:8000/media/runs/run-1/tts/narration.mp3");
+  });
+
+  it("renders footage clips with source badges", () => {
+    render(<AgentResultView result={resultFor("footage")} />);
+    expect(screen.getByText(/Total duration · 0:30/)).toBeInTheDocument();
+    expect(screen.getByText("1 clip sourced")).toBeInTheDocument();
+    expect(screen.getByText("pexels")).toBeInTheDocument();
+    expect(screen.getByText("Drone shot of a coastline")).toBeInTheDocument();
+    expect(screen.getByText("/media/runs/run-1/footage/scene_00.mp4")).toBeInTheDocument();
+  });
+
+  it("renders the final render with video player and specs", () => {
+    render(<AgentResultView result={resultFor("render")} />);
+    expect(screen.getByText("2:05")).toBeInTheDocument();
+    expect(screen.getByText("1280 × 720")).toBeInTheDocument();
+    expect(screen.getByText("24")).toBeInTheDocument();
+    expect(screen.getByText("Burned in")).toBeInTheDocument();
+    const video = screen.getByTestId("render-video");
+    expect(video).toHaveAttribute("src", "http://localhost:8000/media/runs/run-1/render/video.mp4");
   });
 
   it("renders upload draft summary", () => {

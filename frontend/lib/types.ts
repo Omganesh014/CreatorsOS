@@ -19,6 +19,9 @@ export type AgentName =
   | "seo"
   | "voice"
   | "video"
+  | "tts"
+  | "footage"
+  | "render"
   | "thumbnail"
   | "quality"
   | "upload";
@@ -199,6 +202,43 @@ export interface ThumbnailOutput {
   composition: string;
 }
 
+export interface TtsSegment {
+  index: number;
+  text: string;
+  start_s: number;
+  end_s: number;
+}
+
+export interface TtsOutput {
+  audio_url: string | null;
+  duration_s: number;
+  voice: string;
+  source: "elevenlabs" | "synthetic";
+  segments: TtsSegment[];
+}
+
+export interface FootageClip {
+  index: number;
+  url: string | null;
+  source: "pexels" | "generated";
+  duration_s: number;
+  description: string;
+}
+
+export interface FootageOutput {
+  clips: FootageClip[];
+  total_duration_s: number;
+}
+
+export interface RenderOutput {
+  video_url: string | null;
+  duration_s: number;
+  width: number;
+  height: number;
+  captions: boolean;
+  fps: number;
+}
+
 export interface QualityDimension {
   name: string;
   score: number;
@@ -230,6 +270,9 @@ export type AgentOutput =
   | SeoOutput
   | VoiceOutput
   | VideoOutput
+  | TtsOutput
+  | FootageOutput
+  | RenderOutput
   | ThumbnailOutput
   | QualityOutput
   | UploadOutput;

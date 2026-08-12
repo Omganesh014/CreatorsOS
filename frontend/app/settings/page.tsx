@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore, useState } from "react";
 import { ArrowLeft, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,8 +21,10 @@ import {
   createApiKey,
   getApiKey,
   listApiKeys,
+  removeApiKey,
   revokeApiKey,
   setApiKey,
+  subscribeApiKey,
 } from "@/lib/api";
 import type { ApiKey } from "@/lib/types";
 
@@ -31,7 +33,7 @@ export default function SettingsPage() {
   const [name, setName] = useState("");
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const stored = getApiKey();
+  const stored = useSyncExternalStore(subscribeApiKey, getApiKey, () => null);
 
   const loadKeys = async () => {
     try {
@@ -76,7 +78,7 @@ export default function SettingsPage() {
     try {
       await revokeApiKey(key.id);
       if (stored && key.prefix === stored.slice(0, 14)) {
-        window.localStorage.removeItem("creatoros-api-key");
+        removeApiKey();
       }
       await loadKeys();
       toast.success("Key revoked");
@@ -88,20 +90,20 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
       <div className="flex items-center gap-3">
-        <Button asChild variant="ghost" size="icon" className="-ml-1">
+        <Button asChild variant="ghost" size="icon" className="-ml-1 text-muted-foreground">
           <Link href="/" aria-label="Back to dashboard">
             <ArrowLeft />
           </Link>
         </Button>
         <div>
-          <h1 className="text-2xl font-bold leading-tight">API keys</h1>
+          <h1 className="text-gradient font-heading text-2xl font-bold leading-tight">API keys</h1>
           <p className="text-sm text-muted-foreground">
             Hashed keys authenticate API and automation calls (ADR-0002).
           </p>
         </div>
       </div>
 
-      <Card>
+      <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <KeyRound className="size-4" /> Create a key
@@ -144,7 +146,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
         <CardHeader>
           <CardTitle>Active keys</CardTitle>
           <CardDescription>
@@ -160,7 +162,7 @@ export default function SettingsPage() {
           {keys.map((key) => (
             <div
               key={key.id}
-              className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 transition-colors hover:border-white/20"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
