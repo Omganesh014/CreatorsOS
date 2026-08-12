@@ -64,6 +64,8 @@ services:
       MEDIA_DIR: /app/media
     env_file:
       - .env
+    volumes:
+      - media_data:/app/media
     depends_on:
       postgres:
         condition: service_healthy

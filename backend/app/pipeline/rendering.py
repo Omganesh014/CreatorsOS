@@ -112,7 +112,7 @@ def synthesize_narration(lines: list[str], out_path: Path) -> list[float]:
         wav.setnchannels(WAV_CHANNELS)
         wav.setsampwidth(WAV_WIDTH)
         wav.setframerate(WAV_RATE)
-        for i, (text, seconds) in enumerate(zip(lines, durations, strict=True)):
+        for i, (_, seconds) in enumerate(zip(lines, durations, strict=True)):
             base = 220 + (i % 5) * 40  # rising pitch per line keeps it audible
             wav.writeframes(_sine_chunk(seconds, base, 0.35))
             if i < len(lines) - 1:
@@ -161,6 +161,77 @@ def concat_audio(files: list[Path], out_path: Path) -> None:
         "".join(f"file '{p.as_posix()}'\n" for p in files), encoding="utf-8"
     )
     run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(list_file), "-c", "copy", str(out_path)])
+
+
+# ------------------------------------------------------------------- frames
+def sample_frames(
+    video_path: Path,
+    out_dir: Path,
+    times: list[float],
+) -> list[tuple[float, Path]]:
+    """Extract one PNG frame per timestamp (fast-seek before input).
+
+    Returns ``(t, path)`` pairs for the times that actually rendered;
+    failures and out-of-range timestamps are skipped, not fatal.
+    """
+    samples: list[tuple[float, Path]] = []
+    for t in times:
+        out = out_dir / f"frame_{t:g}s.png"
+        try:
+            run_ffmpeg(["-ss", str(t), "-i", str(video_path), "-frames:v", "1", str(out)])
+        except RenderError:
+            continue
+        if out.exists() and out.stat().st_size > 0:
+            samples.append((t, out))
+    return samples
+
+
+# --------------------------------------------------------- TTS (edge-tts)
+def edge_tts_synthesize(
+    lines: list[str],
+    out_dir: Path,
+    voice: str,
+) -> list[tuple[Path, float]]:
+    """Synthesize each line through Microsoft Edge TTS (free, keyless).
+
+    Mirrors ``elevenlabs_synthesize``: one mp3 per line plus probed
+    durations, so the TTS chain in ``TtsAgent`` is provider-agnostic.
+
+    Runs ``python -m edge_tts`` per line in a subprocess: the CLI ships
+    with the ``edge-tts`` package, and the subprocess isolates its async
+    client from the worker's event loop. Raises ``RenderError`` when a line
+    fails so the caller can fall through to the next provider.
+    """
+    import subprocess as _sp
+    import sys
+
+    downloaded: list[tuple[Path, float]] = []
+    for i, text in enumerate(lines):
+        path = out_dir / f"line_{i:02d}.mp3"
+        proc = _sp.run(
+            [
+                sys.executable,
+                "-m",
+                "edge_tts",
+                "--voice",
+                voice,
+                "--text",
+                text,
+                "--write-media",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=get_settings().agent_timeout_s,
+        )
+        if proc.returncode != 0:
+            raise RenderError(
+                f"edge-tts failed on line {i}: {proc.stderr.strip()[:300]}"
+            )
+        if not path.exists() or path.stat().st_size == 0:
+            raise RenderError(f"edge-tts wrote no audio for line {i}")
+        downloaded.append((path, probe_duration(str(path))))
+    return downloaded
 
 
 # -------------------------------------------------------------------- stills

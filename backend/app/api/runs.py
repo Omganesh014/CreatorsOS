@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -7,6 +8,7 @@ from app.api.projects import _to_config
 from app.config import get_settings
 from app.db import get_db
 from app.models import AgentResult, Project, Run
+from app.pipeline.manifest import manifest_path, manifest_url
 from app.pipeline.orchestrator import TERMINAL, run_pipeline
 from app.pipeline.queue import enqueue_run
 from app.pipeline.registry import AGENT_ORDER
@@ -42,7 +44,23 @@ def get_run(run_id: str, db: Session = Depends(get_db)) -> RunDetail:
         total_cost_usd=round(sum(r.cost_usd for r in rows), 6),
         total_input_tokens=sum(r.input_tokens for r in rows),
         total_output_tokens=sum(r.output_tokens for r in rows),
+        manifest_url=manifest_url(run_id),
     )
+
+
+@router.get("/{run_id}/manifest")
+def get_manifest(run_id: str) -> dict:
+    """The run's honest bill of materials (providers, mode, specs, cost).
+
+    Reads ``<media_dir>/runs/<run_id>/manifest.json``, written when the run
+    completes; 404 before that (or when the write failed)."""
+    path = manifest_path(run_id)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="manifest not ready")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="manifest unreadable") from None
 
 
 @router.post("/{run_id}/rerun", response_model=RunOut, status_code=201)

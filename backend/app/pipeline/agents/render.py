@@ -83,7 +83,9 @@ class RenderAgent(Agent):
             "".join(f"file '{p.as_posix()}'\n" for p in segments), encoding="utf-8"
         )
         assembly = out_path.parent / "assembly.mp4"
-        run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(list_file), "-c", "copy", str(assembly)])
+        run_ffmpeg(
+            ["-f", "concat", "-safe", "0", "-i", str(list_file), "-c", "copy", str(assembly)]
+        )
 
         args: list[str] = ["-i", str(assembly)]
         if audio is not None and audio.exists():
@@ -96,7 +98,7 @@ class RenderAgent(Agent):
         ]
         if audio is not None and audio.exists():
             args += ["-c:a", "aac", "-b:a", "128k", "-shortest"]
-        args.append(f"video.mp4")
+        args.append("video.mp4")
         # Run inside the artifact dir: `subtitles=captions.srt` and the
         # output filename stay relative, dodging drive-colon filter-arg bugs.
         run_ffmpeg(args, cwd=str(out_path.parent))
@@ -115,7 +117,9 @@ class RenderAgent(Agent):
         scene_files: list[Path] = []
         clips = footage["clips"]
         for i, clip in enumerate(clips):
-            scene_files.append(self._scene_video(clip, out_dir, settings.render_width, settings.render_height))
+            scene_files.append(
+                self._scene_video(clip, out_dir, settings.render_width, settings.render_height)
+            )
             self.report_progress(15 + round((i + 1) / len(clips) * 55))
 
         audio_path = _media_path(tts["audio_url"]) if tts.get("audio_url") else None
@@ -145,6 +149,7 @@ class RenderAgent(Agent):
             "height": settings.render_height,
             "captions": captions,
             "fps": 24,
+            "captions_url": f"/media/runs/{self.run_id}/render/captions.srt",
         }
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

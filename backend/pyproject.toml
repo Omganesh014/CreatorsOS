@@ -30,6 +30,9 @@ dependencies = [
     "prometheus-client>=0.21",
     "sentry-sdk[fastapi]>=2.20",
     "Pillow>=10.0",
+    # Free, keyless Microsoft Edge neural TTS (provider chain fallback when
+    # ELEVENLABS_API_KEY is absent); ships the `python -m edge_tts` CLI.
+    "edge-tts>=6.1",
 ]
 
 [project.optional-dependencies]

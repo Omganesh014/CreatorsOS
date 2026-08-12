@@ -56,3 +56,74 @@ def test_content_policy_blocks_upload(client, auth_headers, monkeypatch):
         for r in detail["results"]
         if r["agent"] != "upload"
     )
+
+
+# ---------------------------------------------------------------- honesty
+
+
+def _quality_output(voice_score: int, visual_score: int, **kwargs) -> dict:
+    return {
+        "dimensions": [
+            {"name": "Accuracy", "score": 90},
+            {"name": "Research quality", "score": 88},
+            {"name": "Hook", "score": 90},
+            {"name": "Retention potential", "score": 85},
+            {"name": "Originality", "score": 80},
+            {"name": "SEO", "score": 90},
+            {"name": "Policy safety", "score": 100},
+            {"name": "Citation quality", "score": 88},
+            {"name": "Voice quality", "score": voice_score},
+            {"name": "Visual quality", "score": visual_score},
+            {"name": "Thumbnail appeal", "score": 85},
+        ],
+        "score": 88,
+        "decision": "approve",
+        "issues": [],
+        "fixes": [],
+        "approved": True,
+        "degradation": [],
+        **kwargs,
+    }
+
+
+def test_real_mode_honesty_caps_synthetic_voice_and_forces_revise() -> None:
+    agent = QualityAgent()
+    context = {"tts": {"source": "synthetic"}, "footage": {"clips": [{"source": "pexels"}]}}
+    out = agent._apply_honesty(_quality_output(90, 90), context)
+
+    voice = next(d for d in out["dimensions"] if d["name"] == "Voice quality")
+    assert voice["score"] == 40  # DEGRADED_CAP
+    assert "capped by honesty rule" in voice["note"]
+    visual = next(d for d in out["dimensions"] if d["name"] == "Visual quality")
+    assert visual["score"] == 90  # untouched
+    assert len(out["degradation"]) == 1
+    assert out["degradation"][0]["component"] == "Voice"
+    assert out["degradation"][0]["provider"] == "synthetic-beeps"
+    assert any("TTS chain degraded" in d["reason"] for d in out["degradation"])
+    assert out["decision"] == "revise"
+    assert out["approved"] is False
+
+
+def test_real_mode_honesty_caps_generated_footage() -> None:
+    agent = QualityAgent()
+    context = {"tts": {"source": "edge-tts"}, "footage": {"clips": [{"source": "generated"}]}}
+    out = agent._apply_honesty(_quality_output(90, 90), context)
+
+    visual = next(d for d in out["dimensions"] if d["name"] == "Visual quality")
+    assert visual["score"] == 40
+    assert out["degradation"][0]["component"] == "Visual"
+    assert out["decision"] == "revise"
+    assert out["degradation"][0]["provider"] == "generated-stills"
+
+
+def test_real_mode_no_degradation_keeps_output() -> None:
+    agent = QualityAgent()
+    context = {"tts": {"source": "elevenlabs"}, "footage": {"clips": [{"source": "pexels"}]}}
+    out = agent._apply_honesty(_quality_output(90, 90), context)
+    assert out["decision"] == "approve"
+    assert out["degradation"] == []
+    assert all(
+        d["score"] == 90
+        for d in out["dimensions"]
+        if d["name"] in ("Voice quality", "Visual quality")
+    )

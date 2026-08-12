@@ -42,3 +42,6 @@ npm-debug.log*
 
 # ---- Browser test artifacts (Playwright MCP) ----
 .playwright-mcp/
+# session scratch saved outside the MCP dir (DOM snapshots, screenshots)
+run-board.yml
+redesign-*.png

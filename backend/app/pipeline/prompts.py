@@ -123,6 +123,8 @@ NO_EVIDENCE = (
 
 # Fixed axes the quality gate scores, 0..100 each. The prompt and the
 # QualityAgent contract both reference this list so they cannot drift.
+# "Voice quality" and "Visual quality" exist so real mode can honestly cap
+# degraded providers (synthetic beeps, generated stills) at <= 40.
 QUALITY_DIMENSIONS: tuple[str, ...] = (
     "Accuracy",
     "Research quality",
@@ -132,6 +134,8 @@ QUALITY_DIMENSIONS: tuple[str, ...] = (
     "SEO",
     "Policy safety",
     "Citation quality",
+    "Voice quality",
+    "Visual quality",
     "Thumbnail appeal",
 )
 

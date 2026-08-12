@@ -282,12 +282,35 @@ function VideoView({ output }: { output: VideoOutput }) {
 }
 
 function ThumbnailView({ output }: { output: ThumbnailOutput }) {
+  const imageUrl = resolveMediaUrl(output.image_url);
   return (
     <div className="space-y-3">
+      {imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- runtime /media URL from the API host; not an image-optimizer domain
+        <img
+          src={imageUrl}
+          alt={`Thumbnail: ${output.title_text}`}
+          className="w-full rounded-lg border bg-black"
+          data-testid="thumbnail-image"
+        />
+      )}
       <Section label="Title text">
         <p className="font-medium">{output.title_text}</p>
       </Section>
       <div className="flex flex-wrap items-start gap-2">
+        <Section label="Source">
+          <p>{output.source}</p>
+        </Section>
+        {output.frame_time_s !== null && output.frame_time_s !== undefined && (
+          <Section label="Frame taken at">
+            <p>{output.frame_time_s}s</p>
+          </Section>
+        )}
+        {output.quadrant && (
+          <Section label="Text quadrant">
+            <p>{output.quadrant}</p>
+          </Section>
+        )}
         <Section label="Style">
           <p>{output.style}</p>
         </Section>
@@ -336,6 +359,27 @@ function QualityView({ output }: { output: QualityOutput }) {
         </Section>
         <Badge className={scoreColor}>{decisionLabel}</Badge>
       </div>
+      {output.degradation.length > 0 && (
+        <div
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5"
+          data-testid="quality-degradation"
+        >
+          <p className="text-[0.65rem] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-300">
+            Degraded providers
+          </p>
+          <ul className="mt-1 space-y-1">
+            {output.degradation.map((entry, i) => (
+              <li key={i} className="text-sm">
+                <span className="font-medium">{entry.component}</span>{" "}
+                <span className="font-mono text-xs text-amber-600 dark:text-amber-300">
+                  {entry.provider}
+                </span>
+                <span className="block text-xs text-muted-foreground">{entry.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {output.dimensions.length > 0 && (
         <Section label={`Dimensions (${output.dimensions.length})`}>
           <ul className="space-y-1.5">
@@ -455,6 +499,7 @@ function FootageView({ output }: { output: FootageOutput }) {
 
 function RenderView({ output }: { output: RenderOutput }) {
   const videoUrl = resolveMediaUrl(output.video_url);
+  const captionsUrl = resolveMediaUrl(output.captions_url);
   return (
     <div className="space-y-3">
       {videoUrl && (
@@ -481,6 +526,18 @@ function RenderView({ output }: { output: RenderOutput }) {
         <Section label="Captions">
           <p>{output.captions ? "Burned in" : "None"}</p>
         </Section>
+        {captionsUrl && (
+          <Section label="Captions file">
+            <a
+              href={captionsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-xs text-primary hover:underline"
+            >
+              captions.srt
+            </a>
+          </Section>
+        )}
       </div>
     </div>
   );

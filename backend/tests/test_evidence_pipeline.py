@@ -283,11 +283,11 @@ def test_research_requires_llm_in_real_mode():
 # --- quality gate ------------------------------------------------------------
 
 
-def test_quality_mock_educational_approves_with_nine_dimensions():
+def test_quality_mock_educational_approves_with_eleven_dimensions():
     out = validate_output("quality", QualityAgent().mock({"style": "educational"}, {}))
     assert out["decision"] == "approve"
     assert out["approved"] is True
-    assert len(out["dimensions"]) == 9
+    assert len(out["dimensions"]) == 11
     assert all(0 <= d["score"] <= 100 for d in out["dimensions"])
 
 
@@ -309,7 +309,7 @@ def test_agent_prompt_version_and_model_tier_lineage():
     assert get_agent("trend").prompt_version == "1.0"
     assert get_agent("planner").prompt_version == "1.0"
     assert get_agent("research").prompt_version == "2.0"
-    assert get_agent("quality").prompt_version == "2.0"
+    assert get_agent("quality").prompt_version == "2.1"
     assert get_agent("research").model_tier == "strong"
     assert get_agent("script").model_tier == "strong"
     assert get_agent("quality").model_tier == "strong"

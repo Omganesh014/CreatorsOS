@@ -91,6 +91,8 @@ class RunDetail(RunOut):
     total_cost_usd: float = 0.0
     total_input_tokens: int = 0
     total_output_tokens: int = 0
+    # /media URL of <runs/<id>/manifest.json> when the run completed.
+    manifest_url: str | None = None
 
 
 class ProjectStats(BaseModel):

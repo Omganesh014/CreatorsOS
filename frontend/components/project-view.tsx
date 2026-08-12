@@ -52,6 +52,7 @@ import {
   getProject,
   getProjectStats,
   getRun,
+  getRunManifest,
   listProjectRuns,
   rerun,
   retryAgent,
@@ -327,6 +328,44 @@ function StatsRow({ stats }: { stats: ProjectStats }) {
   );
 }
 
+function RunManifestMeta({ runId, run }: { runId: string; run: Run }) {
+  const manifestQuery = useQuery({
+    queryKey: ["run-manifest", runId],
+    queryFn: () => getRunManifest(runId),
+    enabled: run.status === "completed",
+  });
+  const manifest = manifestQuery.data;
+  if (!manifest) return null;
+  const cost = `$${manifest.cost.estimated_usd.toFixed(2)}`;
+  const res =
+    manifest.video.width && manifest.video.height
+      ? `${manifest.video.width}×${manifest.video.height}`
+      : "";
+  const bits = [
+    cost,
+    manifest.providers.tts,
+    manifest.providers.footage,
+    res,
+  ].filter(Boolean);
+  return (
+    <span
+      className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[0.7rem] text-muted-foreground"
+      data-testid="run-manifest-meta"
+    >
+      {bits.join(" · ")}
+      <span
+        className={`ml-1 rounded px-1 py-px text-[0.6rem] font-semibold uppercase tracking-wide ${
+          manifest.mode === "premium"
+            ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+            : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+        }`}
+      >
+        {manifest.mode}
+      </span>
+    </span>
+  );
+}
+
 function RunsTable({
   runs,
   activeRunId,
@@ -397,6 +436,7 @@ function RunsTable({
                   {new Date(run.created_at).toLocaleString()}
                   {run.error ? ` · ${run.error.slice(0, 60)}` : ""}
                 </span>
+                <RunManifestMeta runId={run.id} run={run} />
               </button>
               <div className="flex items-center gap-1.5">
                 {inFlight ? (

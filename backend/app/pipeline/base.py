@@ -116,10 +116,24 @@ class VideoOutput(BaseModel):
 
 
 class ThumbnailOutput(BaseModel):
+    """Thumbnail concept + composed artifact from the best video frame.
+
+    ``image_url`` points at the composited ``thumbnail.png``; ``source`` is
+    "video-frame" when a real render frame was used, "gradient" when the
+    agent fell back to a gradient canvas, or "concept" when ffmpeg was
+    unavailable (no artifact written).
+    """
+
     title_text: str
     style: str
     colors: list[str]
     composition: str
+    image_url: str | None = None
+    source: str = "concept"
+    frame_time_s: float | None = None
+    quadrant: str | None = None
+    width: int = 1280
+    height: int = 720
 
 
 class QualityDimension(BaseModel):
@@ -130,12 +144,29 @@ class QualityDimension(BaseModel):
     note: str = ""
 
 
+class QualityDegradation(BaseModel):
+    """One honest note that a production component was degraded in real mode.
+
+    ``component`` is the affected area ("Voice" | "Visual"), ``provider``
+    the provider actually used, ``reason`` the human-readable why.
+    """
+
+    component: str
+    provider: str
+    reason: str
+
+
 class QualityOutput(BaseModel):
     """Multi-dimension production gate.
 
     ``decision`` derives from the overall ``score``:
     score >= 85 -> "approve", 70..84 -> "revise", < 70 -> "regenerate".
     ``approved`` mirrors decision == "approve"; anything else blocks upload.
+
+    ``degradation`` lists honest provider notes from real mode (synthetic
+    beep TTS, all-generated footage): degraded components are score-capped
+    at 40 and force a "revise" decision, so a run can never silently ship
+    pretending it used premium providers.
     """
 
     dimensions: list[QualityDimension]
@@ -144,6 +175,7 @@ class QualityOutput(BaseModel):
     issues: list[str]
     fixes: list[str]
     approved: bool
+    degradation: list[QualityDegradation] = []
 
 
 class TtsSegment(BaseModel):
@@ -161,7 +193,7 @@ class TtsOutput(BaseModel):
     audio_url: str | None = None
     duration_s: float
     voice: str
-    # "elevenlabs" when synthesized from a real TTS, "synthetic" in mock mode.
+    # Provider actually used: "elevenlabs" | "edge-tts" | "synthetic".
     source: str = "synthetic"
     segments: list[TtsSegment] = []
 
@@ -190,6 +222,7 @@ class RenderOutput(BaseModel):
     height: int
     captions: bool = True
     fps: int = 24
+    captions_url: str | None = None
 
 
 class UploadOutput(BaseModel):

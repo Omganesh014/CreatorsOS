@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AgentResultView } from "@/components/agent-results";
-import type { AgentResult, AgentOutput, AgentName } from "@/lib/types";
+import type { AgentResult, AgentOutput, AgentName, ThumbnailOutput } from "@/lib/types";
 
 const outputs: Record<AgentName, AgentOutput> = {
   trend: {
@@ -79,12 +79,19 @@ const outputs: Record<AgentName, AgentOutput> = {
     height: 720,
     captions: true,
     fps: 24,
+    captions_url: "/media/runs/run-1/render/captions.srt",
   },
   thumbnail: {
     title_text: "3-6 words",
     style: "clean minimal",
     colors: ["#0ea5e9", "#ffffff"],
     composition: "Subject left",
+    image_url: null,
+    source: "concept",
+    frame_time_s: null,
+    quadrant: null,
+    width: 1280,
+    height: 720,
   },
   quality: {
     dimensions: [
@@ -96,6 +103,7 @@ const outputs: Record<AgentName, AgentOutput> = {
     issues: ["An issue"],
     fixes: ["A fix"],
     approved: true,
+    degradation: [],
   },
   upload: {
     title: "Upload title",
@@ -195,6 +203,48 @@ describe("AgentResultView", () => {
     expect(screen.getByText("Approved")).toBeInTheDocument();
     expect(screen.getByText("• An issue")).toBeInTheDocument();
     expect(screen.getByText("• A fix")).toBeInTheDocument();
+    expect(screen.queryByTestId("quality-degradation")).not.toBeInTheDocument();
+  });
+
+  it("warns about degraded providers under the quality score", () => {
+    const result = resultFor("quality");
+    result.output = {
+      ...outputs.quality,
+      decision: "revise",
+      approved: false,
+      degradation: [
+        {
+          component: "Voice",
+          provider: "synthetic-beeps",
+          reason: "TTS chain degraded to synthetic beep narration.",
+        },
+      ],
+    };
+    render(<AgentResultView result={result} />);
+    expect(screen.getByTestId("quality-degradation")).toBeInTheDocument();
+    expect(screen.getByText("synthetic-beeps")).toBeInTheDocument();
+    expect(screen.getByText(/TTS chain degraded/)).toBeInTheDocument();
+    expect(screen.getByText("Needs revision")).toBeInTheDocument();
+  });
+
+  it("renders the composited thumbnail with source metadata", () => {
+    const result = resultFor("thumbnail");
+    result.output = {
+      ...outputs.thumbnail,
+      image_url: "/media/runs/run-1/thumbnail/thumbnail.png",
+      source: "video-frame",
+      frame_time_s: 5,
+      quadrant: "tr",
+    } as ThumbnailOutput;
+    render(<AgentResultView result={result} />);
+    const img = screen.getByTestId("thumbnail-image");
+    expect(img).toHaveAttribute(
+      "src",
+      "http://localhost:8000/media/runs/run-1/thumbnail/thumbnail.png",
+    );
+    expect(screen.getByText("video-frame")).toBeInTheDocument();
+    expect(screen.getByText("5s")).toBeInTheDocument();
+    expect(screen.getByText("tr")).toBeInTheDocument();
   });
 
   it("renders TTS narration with audio player and segments", () => {

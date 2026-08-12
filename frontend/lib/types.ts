@@ -200,6 +200,12 @@ export interface ThumbnailOutput {
   style: string;
   colors: string[];
   composition: string;
+  image_url: string | null;
+  source: "video-frame" | "gradient" | "concept";
+  frame_time_s: number | null;
+  quadrant: "tl" | "tr" | "bl" | "br" | null;
+  width: number;
+  height: number;
 }
 
 export interface TtsSegment {
@@ -213,7 +219,7 @@ export interface TtsOutput {
   audio_url: string | null;
   duration_s: number;
   voice: string;
-  source: "elevenlabs" | "synthetic";
+  source: "elevenlabs" | "edge-tts" | "synthetic";
   segments: TtsSegment[];
 }
 
@@ -237,11 +243,19 @@ export interface RenderOutput {
   height: number;
   captions: boolean;
   fps: number;
+  captions_url: string | null;
 }
 
 export interface QualityDimension {
   name: string;
   score: number;
+  note?: string;
+}
+
+export interface QualityDegradation {
+  component: "Voice" | "Visual" | string;
+  provider: string;
+  reason: string;
 }
 
 export interface QualityOutput {
@@ -251,6 +265,7 @@ export interface QualityOutput {
   issues: string[];
   fixes: string[];
   approved: boolean;
+  degradation: QualityDegradation[];
 }
 
 export interface UploadOutput {
@@ -282,6 +297,33 @@ export interface RunDetail extends Run {
   total_cost_usd: number;
   total_input_tokens: number;
   total_output_tokens: number;
+  manifest_url: string | null;
+}
+
+export interface RunManifest {
+  schema_version: number;
+  run_id: string;
+  generated_at: string;
+  mode: "premium" | "free";
+  providers: {
+    llm: string;
+    research: string;
+    tts: string;
+    footage: string;
+    render: string;
+    thumbnail: string;
+  };
+  video: {
+    width: number | null;
+    height: number | null;
+    fps: number | null;
+    duration_s: number | null;
+    captions_burned: boolean;
+  };
+  captions_url: string | null;
+  thumbnail_url: string | null;
+  cost: { estimated_usd: number; currency: string };
+  degradation: QualityDegradation[];
 }
 
 export interface ProjectStats {

@@ -1,8 +1,10 @@
 """TTS agent: renders the narration lines into a single audio track.
 
-Real mode calls ElevenLabs (``ELEVENLABS_API_KEY``); mock mode synthesizes
-a playable tone WAV with stdlib only. Either way the contract returns the
-per-line timings the render stage needs for burned-in captions.
+Provider chain in real mode: ``ELEVENLABS_API_KEY`` -> edge-tts (free,
+keyless, ``EDGE_TTS_VOICE``) -> synthetic beeps (stdlib tone narration).
+Each provider mirrors the same per-line shape (one mp3/wav + probed
+durations) so the output contract never changes. Mock mode is unchanged:
+deterministic beep narration that still produces a playable track.
 """
 
 import logging
@@ -15,8 +17,8 @@ from app.pipeline.rendering import (
     RenderError,
     artifact_dir,
     concat_audio,
+    edge_tts_synthesize,
     elevenlabs_synthesize,
-    probe_duration,
     run_ffmpeg,
     synthesize_narration,
 )
@@ -28,11 +30,14 @@ class TtsAgent(Agent):
     name = "tts"
     description = "Synthesizes narration audio from the voice lines."
     input_keys = ("voice",)
+    prompt_version = "1.1"
     # Render-stage agents write artifacts; result caching would return stale
     # file paths, so the orchestrator skips the cache for them.
     render_stage = True
 
-    def _segments(self, texts: list[str], starts: list[float], durations: list[float]) -> list[dict[str, Any]]:
+    def _segments(
+        self, texts: list[str], starts: list[float], durations: list[float]
+    ) -> list[dict[str, Any]]:
         """Per-line caption timing: a line's captions linger through the gap
         until the next line starts (the audio track contains the gaps)."""
         ends = [
@@ -61,26 +66,19 @@ class TtsAgent(Agent):
         return {
             "audio_url": f"/media/runs/{self.run_id}/tts/narration.wav",
             "duration_s": round(cursor, 2),
-            "voice": f"synthetic-{get_settings().elevenlabs_voice_id[:8]}",
+            "voice": f"synthetic-{get_settings().edge_tts_voice[:8]}",
             "source": "synthetic",
             "segments": self._segments(texts, starts, durations),
         }
 
-    def real(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
-        settings = get_settings()
-        texts = [line["text"] for line in context["voice"]["lines"]]
+    def _finalize(
+        self,
+        downloaded: list[tuple[Path, float]],
+        source: str,
+        voice: str,
+        texts: list[str],
+    ) -> dict[str, Any]:
         out_dir = artifact_dir(self.run_id, self.name)
-        if not settings.elevenlabs_api_key:
-            logger.info("tts: no ELEVENLABS_API_KEY; falling back to synthetic narration")
-            return self.mock(config, context)
-        try:
-            downloaded = elevenlabs_synthesize(
-                settings.elevenlabs_api_key, settings.elevenlabs_voice_id, texts, out_dir
-            )
-        except RenderError:
-            logger.exception("tts: elevenlabs failed; falling back to synthetic narration")
-            return self.mock(config, context)
-
         total = sum(d for _, d in downloaded)
         starts: list[float] = []
         cursor = 0.0
@@ -100,7 +98,28 @@ class TtsAgent(Agent):
         return {
             "audio_url": f"/media/runs/{self.run_id}/tts/narration.mp3",
             "duration_s": round(total, 2),
-            "voice": settings.elevenlabs_voice_id,
-            "source": "elevenlabs",
+            "voice": voice,
+            "source": source,
             "segments": self._segments(texts, starts, durations),
         }
+
+    def real(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+        settings = get_settings()
+        texts = [line["text"] for line in context["voice"]["lines"]]
+        out_dir = artifact_dir(self.run_id, self.name)
+
+        if settings.elevenlabs_api_key:
+            try:
+                downloaded = elevenlabs_synthesize(
+                    settings.elevenlabs_api_key, settings.elevenlabs_voice_id, texts, out_dir
+                )
+                return self._finalize(downloaded, "elevenlabs", settings.elevenlabs_voice_id, texts)
+            except Exception as exc:  # noqa: BLE001 - any provider failure falls through
+                logger.warning("tts: elevenlabs failed (%s); trying edge-tts", exc)
+
+        try:
+            downloaded = edge_tts_synthesize(texts, out_dir, settings.edge_tts_voice)
+        except Exception as exc:  # noqa: BLE001 - network/CLI failures degrade to beeps
+            logger.warning("tts: edge-tts failed (%s); falling back to synthetic beeps", exc)
+            return self.mock(config, context)
+        return self._finalize(downloaded, "edge-tts", settings.edge_tts_voice, texts)

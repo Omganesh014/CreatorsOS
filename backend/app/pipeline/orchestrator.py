@@ -65,7 +65,7 @@ def _artifact_url(name: str, output: dict[str, Any]) -> str | None:
     """Render-stage outputs carry the artifact URL; nothing else does."""
     if name not in RENDER_STAGES or not isinstance(output, dict):
         return None
-    for key in ("video_url", "audio_url"):
+    for key in ("video_url", "audio_url", "image_url"):
         value = output.get(key)
         if isinstance(value, str) and value:
             return value
@@ -255,12 +255,16 @@ def run_pipeline(
             agent.run_id = run_id
             agent.media_dir = settings.media_dir
             agent.on_progress = (
-                lambda pct: publish_run_event(
-                    run_id,
-                    _event(run_id, "agent_progress", agent=name, progress=pct),
+                lambda pct, _name=name: (
+                    publish_run_event(
+                        run_id,
+                        _event(
+                            run_id, "agent_progress", agent=_name, progress=pct
+                        ),
+                    )
+                    if _name in RENDER_STAGES
+                    else None
                 )
-                if name in RENDER_STAGES
-                else None
             )
             windowed = agent.window_context(context)
             agent_started_at = time.monotonic()
@@ -409,6 +413,32 @@ def run_pipeline(
         run.status = "completed"
         run.completed_at = datetime.now(UTC)
         db.commit()
+        # Honest bill of materials: provider map, mode, specs, cost, and any
+        # real-mode degradation — written next to the artifacts.
+        try:
+            from app.pipeline.manifest import write_manifest
+
+            final_results = (
+                db.query(AgentResult)
+                .filter(AgentResult.run_id == run_id)
+                .order_by(AgentResult.created_at.asc())
+                .all()
+            )
+            write_manifest(
+                run_id,
+                [
+                    {
+                        "agent": r.agent,
+                        "status": r.status,
+                        "model": r.model,
+                        "cost_usd": r.cost_usd,
+                        "output": r.output,
+                    }
+                    for r in final_results
+                ],
+            )
+        except Exception:  # noqa: BLE001 - bookkeeping never fails a run
+            logger.exception("run %s: manifest write failed", run_id)
         publish_run_event(
             run_id,
             _event(

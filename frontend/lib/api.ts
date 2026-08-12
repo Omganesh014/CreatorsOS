@@ -8,6 +8,7 @@ import type {
   ProjectStats,
   Run,
   RunDetail,
+  RunManifest,
 } from "./types";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -104,6 +105,10 @@ export function cancelRun(runId: string): Promise<Run> {
 
 export function getRun(runId: string): Promise<RunDetail> {
   return request<RunDetail>(`/runs/${runId}`);
+}
+
+export function getRunManifest(runId: string): Promise<RunManifest> {
+  return request<RunManifest>(`/runs/${runId}/manifest`);
 }
 
 export function createApiKey(name: string): Promise<ApiKeyCreated> {

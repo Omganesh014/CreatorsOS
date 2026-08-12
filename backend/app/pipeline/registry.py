@@ -35,7 +35,7 @@ AGENT_ORDER: list[str] = [
 
 # Render-stage agents write files under runs/{run_id}/...; their outputs are
 # run-specific, so the result cache must never serve (or store) them.
-RENDER_STAGES: tuple[str, ...] = ("tts", "footage", "render")
+RENDER_STAGES: tuple[str, ...] = ("tts", "footage", "render", "thumbnail")
 
 _AGENTS: dict[str, type[Agent]] = {
     agent_class.name: agent_class

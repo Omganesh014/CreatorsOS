@@ -62,10 +62,14 @@ class Settings(BaseSettings):
     quality_revise_threshold: int = 70
 
     # --- rendering (V3) ---
-    # ElevenLabs TTS: key + default voice id (Rachel). Missing key -> synthetic
-    # tone narration so the pipeline still produces a playable MP4 in mock mode.
+    # ElevenLabs TTS: key + default voice id (Rachel). Missing key -> chain
+    # falls to edge-tts (free) and finally to synthetic beeps so the pipeline
+    # still produces a playable MP4 in mock mode.
     elevenlabs_api_key: str = ""
     elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"
+    # Microsoft Edge neural TTS (free, keyless, best-effort). Used when
+    # ELEVENLABS_API_KEY is absent; see TtsAgent for the full chain.
+    edge_tts_voice: str = "en-US-ChristopherNeural"
     # Pexels video search key; missing -> generated scene stills in mock mode.
     pexels_api_key: str = ""
     # Directory rendered artifacts (audio, stills, clips, final MP4) live in,
