@@ -1,16 +1,38 @@
+<div align="center">
+
 # CreatorOS
 
-An AI-powered content pipeline that researches, writes, plans, and packages YouTube videos end-to-end. Answer six questions, press **Generate**, and a pipeline of eleven specialized agents produces a ready-to-publish video package.
+**An AI-powered content pipeline that researches, writes, plans, and packages YouTube videos end-to-end.**
 
-![Frontend pipeline board](docs/frontend-project-board.png)
+Answer six questions, press **Generate**, and a pipeline of fourteen specialized agents produces a ready-to-publish video package — script, SEO, narration audio, footage, a rendered MP4 with burned-in captions, and a thumbnail.
 
-## How it works
+[![CI](https://github.com/Omganesh014/CreatorsOS/actions/workflows/ci.yml/badge.svg)](https://github.com/Omganesh014/CreatorsOS/actions/workflows/ci.yml)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A **React Flow** board lights up in real time as each agent runs — streamed over WebSocket (with SSE and polling fallbacks), so you watch the pipeline work instead of waiting for a spinner.
+---
 
-![Backend live events](docs/backend-live.png)
+<img src="redesign-desktop.png" alt="CreatorOS desktop dashboard" width="800" />
 
-### The pipeline
+</div>
+
+## What it does
+
+A **React Flow** board lights up in real time as each agent runs — streamed over WebSocket (with SSE and polling fallbacks) — so you watch the pipeline work instead of waiting for a spinner. When it finishes you get a complete package:
+
+- 📝 Script + hook, sections, and CTA
+- 🔍 SEO title, description, tags, and keywords
+- 🎙️ Narrated audio (ElevenLabs → Edge TTS → synthetic fallback)
+- 🎬 A rendered **MP4** with footage and burned-in captions
+- 🖼️ A thumbnail composited from the best frame of the video
+- 📦 An honest **run manifest** — what ran, with which providers, at what cost
+
+<p align="center">
+  <img src="docs/frontend-project-board.png" alt="Live pipeline board" width="700" />
+</p>
+
+## The pipeline
 
 Every agent has a typed input/output contract (JSON Schema in [`shared/`](shared/)), and the orchestrator validates each output before passing it downstream:
 
@@ -23,7 +45,10 @@ flowchart LR
     S --> SEO[SEO]
     SEO --> V[Voice]
     V --> V2[Video]
-    V2 --> TH[Thumbnail]
+    V2 --> TTS[TTS]
+    TTS --> F[Footage]
+    F --> RD[Render]
+    RD --> TH[Thumbnail]
     TH --> Q[Quality]
     Q --> U[Upload]
 ```
@@ -34,7 +59,12 @@ flowchart LR
 - **Competitor** — scans existing coverage so the video differentiates
 - **Script** — drafts hook, sections, and CTA
 - **SEO** — title, description, tags, keywords, category
-- **Voice / Video / Thumbnail** — narration lines, scene plan, and thumbnail design
+- **Voice** — narration lines and narrator style
+- **Video** — a timed scene plan
+- **TTS** — renders narration audio (ElevenLabs → Edge TTS → synthetic tone)
+- **Footage** — fetches stock footage or generates scene stills
+- **Render** — FFmpeg assembly of the final MP4 with burned-in captions
+- **Thumbnail** — scores frames from the video and composites the title into the best one
 - **Quality** — scores the package; a failed gate (`approved: false`) blocks upload
 - **Upload** — final publish package (title, description, schedule, visibility)
 
@@ -44,21 +74,20 @@ Run three ways: **mock** (deterministic sample output, no keys — works out of 
 
 | | |
 | --- | --- |
+| 🎬 **Real media output** | Narrated MP4 with burned-in captions, frame-picked thumbnail, and a run manifest that honestly reports providers and cost (`$0.00 · edge-tts · generated · 1280×720`) |
 | ⚙️ **Durable pipeline** | ARQ job queue (Redis), resumable runs, per-agent timeouts, circuit breaker, idempotency keys, safe cancel — a failed run resumes from the failed agent |
 | 🔐 **Auth & rate limits** | SHA-256-hashed API keys (`X-API-Key`), per-key rate limits, bootstrap key support |
 | 💰 **Cost control** | Per-run token/cost rollups, hard spend ceiling (`COST_BUDGET_USD`), Redis result cache that dedupes identical agent inputs at zero token cost |
 | 📡 **Live streaming** | WebSocket → SSE → polling fallback chain; terminal runs replay persisted events on load |
 | 🖥️ **Ops-ready** | JSON structured logs with request/run correlation, OpenTelemetry traces (OTLP), Prometheus metrics + Grafana dashboards, Sentry error tracking |
 | 🔁 **Operational API** | Rerun (restart from agent 1), retry (resume from the failed agent), cancel, soft-delete, pagination |
-| 🧪 **Tested** | 112 backend tests (pytest), frontend unit tests (Vitest), full CI in GitHub Actions |
+| 🧪 **Tested** | 136 backend tests (pytest), frontend unit tests (Vitest), full CI in GitHub Actions |
 
 ## Tech stack
 
-**Backend** — Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL 16 · Redis · ARQ · Gemini (`google-genai`) · Alembic · OpenTelemetry · Prometheus · Sentry
-
-**Frontend** — Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · React Flow (@xyflow/react 12) · TanStack Query 5
-
-**Infra** — Docker Compose (postgres, redis, backend, worker, optional prometheus + grafana)
+- **Backend** — Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL 16 · Redis · ARQ · Gemini (`google-genai`) · Alembic · FFmpeg · Pillow · OpenTelemetry · Prometheus · Sentry
+- **Frontend** — Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · React Flow (@xyflow/react 12) · TanStack Query 5
+- **Infra** — Docker Compose (postgres, redis, backend, worker, optional prometheus + grafana)
 
 ## Quick start
 
@@ -77,11 +106,13 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** → create a project → **Generate**. The board animates through all eleven agents; outputs appear below it. API docs live at **http://localhost:8000/docs**.
+Open **http://localhost:3000** → create a project → **Generate**. The board animates through all fourteen agents; outputs and the rendered video appear below it. API docs live at **http://localhost:8000/docs**.
 
 ```bash
 curl http://localhost:8000/health   # -> {"status":"ok", ...}
 ```
+
+> The backend requires an API key for mutations. Create one on the **Settings** page (bootstrap) or set `BOOTSTRAP_API_KEY` to pre-create it at startup; the frontend stores it in `localStorage` automatically.
 
 ### Going live
 
@@ -90,20 +121,38 @@ Add keys to `.env` (see [`.env.example`](.env.example) for every option):
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Real AI agents (mock otherwise) |
+| `ELEVENLABS_API_KEY` | Real TTS narration (Edge TTS / synthetic fallback otherwise) |
+| `PEXELS_API_KEY` | Real stock footage (generated stills otherwise) |
 | `YOUTUBE_API_KEY` | YouTube search/trending data for trend, research, competitor |
 | `WEB_SEARCH_PROVIDER` + `WEB_SEARCH_API_KEY` | `tavily` or `serpapi` web search |
 | `BOOTSTRAP_API_KEY` | Pre-create an API key at startup (or use the Settings page) |
+
+## Media artifacts
+
+Each run writes its artifacts under `MEDIA_DIR` (`media/` by default) and serves them at `/media/...`:
+
+```
+media/runs/<run-id>/
+├── manifest.json          # providers, mode, video specs, cost
+├── tts/line_00.mp3 ...    # per-line narration audio
+├── footage/clip_00.mp4    # stock footage or generated stills
+├── render/video.mp4       # final MP4 with burned-in captions
+├── render/captions.srt    # caption track
+└── thumbnail/thumbnail.png  # frame-picked title composite
+```
+
+The [run manifest](docs/ARCHITECTURE.md) is the honest bill of materials: it records the mode (`premium` when any paid provider was used, else `free`), the provider per stage, the video specs, and the estimated cost summed from the agent results — so the UI can show exactly what actually ran.
 
 ## Repository layout
 
 ```
 creatoros/
-├── backend/              FastAPI API, 11 agents, orchestrator, ARQ worker
-│   ├── app/pipeline/     agents, prompts, LLM client, tools, cache
+├── backend/              FastAPI API, 14 agents, orchestrator, ARQ worker
+│   ├── app/pipeline/     agents, prompts, LLM client, tools, cache, rendering
 │   ├── migrations/       Alembic migrations
 │   ├── tests/            pytest suite
 │   └── eval/             research-quality evaluation harness
-├── frontend/             Next.js dashboard, pipeline board, settings
+├── frontend/             Next.js dashboard, pipeline board, media playback, settings
 ├── shared/               JSON Schema contracts (agent I/O, run events)
 ├── docker/               Container images
 ├── docs/                 Architecture, agent contracts, ADRs, MVP roadmap
@@ -130,18 +179,23 @@ CI runs all of the above on every push/PR ([`.github/workflows/ci.yml`](.github/
 
 ## Roadmap
 
-Shipped: **V1** (skeleton + mock pipeline) → **Phases 2–4** (durable queue, auth, rate limiting, caching, budgets, real tools, WebSocket board, observability).
+Shipped: **V1** (skeleton + mock pipeline) → **Phases 2–4** (durable queue, auth, rate limiting, caching, budgets, real tools, WebSocket board, observability) → **V3 media artifacts** (TTS chain, footage, FFmpeg rendering, frame-picked thumbnails, run manifest) + frontend redesign.
 
-In progress (**V3**, see [`docs/MVP.md`](docs/MVP.md)): ElevenLabs TTS + Pexels footage + FFmpeg rendering, thumbnail generation, YouTube upload with OAuth2 draft-first review, human-in-the-loop review UI, analytics feedback loop, production deployment.
+In progress (**V3**, see [`docs/MVP.md`](docs/MVP.md)): YouTube upload with OAuth2 draft-first review, human-in-the-loop review UI, analytics feedback loop, production deployment.
 
 ## Documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system design
 - [`docs/AGENTS.md`](docs/AGENTS.md) — per-agent contracts
 - [`docs/SETUP.md`](docs/SETUP.md) — detailed setup & troubleshooting
+- [`docs/MVP.md`](docs/MVP.md) — scope & roadmap
 - [`docs/adr/`](docs/adr/) — architecture decision records
 - [`CHANGELOG.md`](CHANGELOG.md) — release history
 
 ---
 
 > Working name. Project structure and API are evolving as V3 lands.
+
+## License
+
+MIT

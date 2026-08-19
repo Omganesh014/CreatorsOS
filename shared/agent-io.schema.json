@@ -19,7 +19,7 @@
           "output"
         ],
         "properties": {
-            "name": {
+          "name": {
             "type": "string",
             "enum": [
               "trend",
@@ -30,6 +30,9 @@
               "seo",
               "voice",
               "video",
+              "tts",
+              "footage",
+              "render",
               "thumbnail",
               "quality",
               "upload"
@@ -50,5 +53,5 @@
       }
     }
   },
-  "version": "2.0.0"
+  "version": "3.0.0"
 }

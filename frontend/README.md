@@ -2,8 +2,9 @@
 
 Next.js 16 (App Router) + TypeScript + Tailwind v4 + shadcn/ui + React Flow
 dashboard for the CreatorOS pipeline: create a project, press **Generate**,
-and watch the 10-agent pipeline light up on a live board (WebSocket → SSE →
-polling fallbacks), then read every agent's output rendered as content.
+and watch the 14-agent pipeline light up on a live board (WebSocket → SSE →
+polling fallbacks), then read every agent's output rendered as content — plus
+the rendered video, captions, and thumbnail from the media-artifacts stage.
 
 ## Development
 
@@ -29,7 +30,7 @@ Open http://localhost:3000. The backend must run on `http://localhost:8000`
 - `app/` — pages (dashboard, new-project form, project view, settings/API keys).
 - `components/` — `pipeline-board.tsx` (live React Flow board),
   `agent-results.tsx` (per-agent readable renderers; raw JSON behind a toggle),
-  `project-view.tsx` (generate/rerun/retry/cancel + results).
+  `project-view.tsx` (generate/rerun/retry/cancel + results + media playback).
 - `lib/` — typed API client (`api.ts`), agent metadata (`pipeline.ts`),
   TypeScript mirrors of the backend contracts (`types.ts`), script Markdown
   export (`script.ts`).

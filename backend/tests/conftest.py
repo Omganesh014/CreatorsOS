@@ -6,6 +6,10 @@ os.environ["REDIS_URL"] = "redis://localhost:6399/0"
 os.environ["MOCK_DELAY_MS"] = "0"
 os.environ["MOCK_MODE"] = "true"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
+# The bootstrap fixture creates the first key via the bootstrap rule (empty
+# table); a real BOOTSTRAP_API_KEY in .env would pre-seed the shared in-memory
+# DB at startup and break that fixture.
+os.environ["BOOTSTRAP_API_KEY"] = ""
 # Tiny render output so pipeline tests stay fast (ffmpeg, 24fps).
 os.environ["RENDER_WIDTH"] = "320"
 os.environ["RENDER_HEIGHT"] = "180"

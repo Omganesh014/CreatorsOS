@@ -6,10 +6,10 @@ The orchestrator validates every output before passing it downstream.
 ## Pipeline order
 
 ```
-trend → planner → research → competitor → script → seo → voice → video → thumbnail → quality → upload
+trend → planner → research → competitor → script → seo → voice → video → tts → footage → render → thumbnail → quality → upload
 ```
 
-The machine-readable versions live in [`shared/agent-io.schema.json`](../shared/agent-io.schema.json).
+The machine-readable version lives in [`shared/agent-io.schema.json`](../shared/agent-io.schema.json).
 Below is the human-readable contract per agent.
 
 | Agent | Input (besides project config) | Output |
@@ -22,8 +22,11 @@ Below is the human-readable contract per agent.
 | `seo` | script | `{"title": str, "description": str, "tags": [str], "keywords": [str], "category": str}` |
 | `voice` | script | `{"lines": [{"text": str, "speaker": str, "tone": str}], "narrator_style": str}` |
 | `video` | script + voice | `{"scenes": [{"description": str, "duration_s": int, "visuals": [str]}], "total_duration_s": int}` |
-| `thumbnail` | script + seo | `{"title_text": str, "style": str, "colors": [str], "composition": str}` |
-| `quality` | everything | `{"dimensions": [{"name": str, "score": int}], "score": int (0..100), "decision": "approve"\|"revise"\|"regenerate", "issues": [str], "fixes": [str], "approved": bool}` — production gate: score ≥ 85 approve, 70–84 revise, < 70 regenerate; only `approve` yields `approved: true`, anything else blocks upload |
+| `tts` | voice | `{"audio_url": str, "source": "elevenlabs"\|"edge-tts"\|"synthetic", "durations_s": [float], "provider": str}` — renders narration audio for every line via the TTS chain (ElevenLabs → edge-tts → synthetic tone, key-gated) |
+| `footage` | video | `{"clips": [{"url": str, "source": "pexels"\|"generated", "duration_s": int}], "total_duration_s": int}` — downloads Pexels stock footage or generates gradient stills |
+| `render` | voice + tts + footage + video | `{"video_url": str, "width": int, "height": int, "fps": int, "duration_s": float, "captions": bool, "captions_url": str}` — FFmpeg assembly with burned-in captions |
+| `thumbnail` | script + seo + render | `{"title_text": str, "style": str, "colors": [str], "composition": str, "image_url": str, "source": "video-frame"\|"gradient"\|"concept", "frame_time_s": float\|null, "quadrant": str\|null}` — samples frames from the rendered video, scores them, and composites the title into the emptiest quadrant |
+| `quality` | everything | `{"dimensions": [{"name": str, "score": int}], "score": int (0..100), "decision": "approve"\|"revise"\|"regenerate", "issues": [str], "fixes": [str], "approved": bool, "degradation": [str]}` — production gate: score ≥ 85 approve, 70–84 revise, < 70 regenerate; only `approve` yields `approved: true`, anything else blocks upload |
 | `upload` | script + seo + video + quality | `{"title": str, "description": str, "scheduled_time": str, "visibility": str, "video_url": str\|null}` |
 
 ## Notes
@@ -32,20 +35,30 @@ Below is the human-readable contract per agent.
   output schema (no network calls). This is how the skeleton demo works.
 - **Real mode** (`GEMINI_API_KEY` set): agents call Gemini with a prompt that
   embeds the contract and asks for a JSON object matching the output schema.
+- **Render-stage agents** (`tts`, `footage`, `render`, `thumbnail`): these do
+  not call the LLM. They synthesize or fetch media, cut it to length, and
+  assemble a final MP4 with burned-in captions. Everything degrades
+  gracefully: no `ELEVENLABS_API_KEY` → synthetic tone narration; no
+  `PEXELS_API_KEY` → generated scene stills; no ffmpeg → the render agent
+  fails with a clear message.
 - **Validation**: outputs are validated against Pydantic models in
   `backend/app/pipeline/base.py`; a mismatch raises `AgentContractError`.
 
-## Tools (per agent, future)
+## Tools (per agent)
 
-| Agent | Planned tools |
+| Agent | Tool(s) used |
 | --- | --- |
-| trend | YouTube trending search (V2) |
-| research | Web search API (V2), source citation |
-| competitor | YouTube search API (V2) |
-| script | Gemini long-context drafting |
-| seo | Keyword tooling (V2) |
-| voice | ElevenLabs TTS (V3) |
-| video | Pexels stock footage + FFmpeg/MoviePy (V3) |
-| thumbnail | Image generation / compositing (V3) |
-| quality | LLM self-review + checklist (V2) |
-| upload | YouTube Data API v3 OAuth2 (V3) |
+| trend | YouTube trending search (YouTube Data API v3) |
+| planner | — (LLM) |
+| research | Web search (Tavily / SerpApi) + YouTube search, source citation, cross-source verification |
+| competitor | YouTube search (YouTube Data API v3) |
+| script | LLM (Gemini) |
+| seo | LLM (Gemini) |
+| voice | LLM (Gemini) |
+| video | LLM (Gemini) |
+| tts | ElevenLabs → edge-tts → synthetic tone (key-gated chain) |
+| footage | Pexels video search / download (or generated stills) |
+| render | FFmpeg + ffprobe (assembly, captions, frame extraction) |
+| thumbnail | FFmpeg frame sampling + Pillow compositing |
+| quality | LLM (Gemini) |
+| upload | (V3: YouTube Data API v3 OAuth2 upload, draft-first) |

@@ -12,6 +12,34 @@ the schema and the API.
 ## [Unreleased]
 
 ### Added
+- **Media artifacts stage** — every completed run now ships a playable MP4,
+  captions, and a thumbnail, plus an honest bill of materials:
+  - **TTS chain** (`tts` agent): ElevenLabs (`ELEVENLABS_API_KEY`) → Microsoft
+    Edge TTS (`edge-tts`, free & keyless) → synthetic tone narration (pure
+    stdlib, always works). Every line becomes an audio file with probed
+    durations.
+  - **Footage** (`footage` agent): downloads Pexels stock clips
+    (`PEXELS_API_KEY`) or generates gradient scene stills when the key is
+    absent — cut to each scene's duration.
+  - **Render** (`render` agent): FFmpeg assembly of narration + footage into a
+    single MP4 with burned-in captions (`MEDIA_DIR`, `RENDER_WIDTH`,
+    `RENDER_HEIGHT`), served at `/media/...`.
+  - **Thumbnail** (`thumbnail` agent): samples frames from the rendered video
+    at 1/3/5/10/15s, scores each with brightness/contrast/caption-strip
+    heuristics, and composites the SEO title into the emptiest quadrant with
+    Pillow (`source: video-frame`, with gradient fallback).
+  - **Run manifest** (`manifest.py`): providers used per stage, mode
+    (`premium`/`free`), video specs, captions/thumbnail URLs, and estimated
+    cost — exposed at `GET /runs/{id}/manifest` and rendered on the run card
+    (`$0.00 · edge-tts · generated · 1280×720`).
+- **Evidence-driven research pipeline** — new `planner` agent decides what to
+  research and where before any search runs; `research` now verifies claims
+  across multiple sources (cross-domain/trust checks recomputed in Python),
+  reports a multi-dimension quality score, and logs degradation entries.
+  Eval harness in `backend/eval/` for measuring research quality.
+- **Frontend redesign** — emerald palette, Inter/JetBrains Mono type,
+  responsive desktop + mobile layouts, and in-view media playback plus
+  artifact thumbnails in the project view.
 - **Frontend: readable agent results** — each agent's output is now rendered
   as content (script document, narration lines, scene plan, SEO fields with
   copy buttons, thumbnail palette, quality verdict) instead of raw JSON; the
@@ -168,6 +196,11 @@ the schema and the API.
   `tests/test_content_policy.py`.
 
 ### Fixed
+- **CORS settings parsing** — `CORS_ORIGINS` in `.env` is a plain string
+  (e.g. `http://localhost:3000`), but pydantic-settings JSON-decodes list
+  fields before validators run, crashing the backend at startup with
+  `SettingsError`. The setting now accepts a comma-separated list or a JSON
+  array (`NoDecode` + a `mode="before"` validator).
 - **Worker image**: `worker.py` was never copied into the backend Docker
   image, so the `worker` compose service crashed on startup with
   `No module named worker`; the file is now part of the image.
