@@ -10,7 +10,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-from app.api import api_keys, projects, runs, stream, system
+from app.api import api_keys, config, projects, runs, stream, system
 from app.config import get_settings
 from app.db import Base, get_engine, get_sessionmaker
 from app.metrics import RATE_LIMIT_REJECTIONS
@@ -70,6 +70,7 @@ app.include_router(runs.router)
 app.include_router(stream.router)
 app.include_router(api_keys.router)
 app.include_router(system.router)
+app.include_router(config.router)
 
 # Rendered artifacts (narration, stills, clips, final MP4) are served from
 # MEDIA_DIR; render-stage agents write under <media_dir>/runs/<run_id>/<agent>.

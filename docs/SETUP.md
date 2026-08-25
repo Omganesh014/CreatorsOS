@@ -60,8 +60,12 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 → create a project → **Generate** → the 10-agent
+Open http://localhost:3000 → create a project → **Generate** → the 14-agent
 pipeline runs (mocked, instant) on the React Flow board.
+
+To produce **real** videos (real Gemini script, real narration, real footage or
+an AI talking-head presenter) and publish straight to YouTube, follow
+[REAL_MODE.md](REAL_MODE.md).
 
 ## 4. Tests & lint
 

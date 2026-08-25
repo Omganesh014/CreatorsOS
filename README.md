@@ -75,7 +75,7 @@ Run three ways: **mock** (deterministic sample output, no keys — works out of 
 | | |
 | --- | --- |
 | 🎬 **Real media output** | Narrated MP4 with burned-in captions, frame-picked thumbnail, and a run manifest that honestly reports providers and cost (`$0.00 · edge-tts · generated · 1280×720`) |
-| ⚙️ **Durable pipeline** | ARQ job queue (Redis), resumable runs, per-agent timeouts, circuit breaker, idempotency keys, safe cancel — a failed run resumes from the failed agent |
+| ⚙️ **Durable pipeline** | ARQ job queue (Redis), resumable runs, per-agent timeouts, circuit breaker, idempotency keys, safe cancel, and crash-safe YouTube publishing — a failed run resumes from the failed agent without re-uploading the same final MP4 |
 | 🔐 **Auth & rate limits** | SHA-256-hashed API keys (`X-API-Key`), per-key rate limits, bootstrap key support |
 | 💰 **Cost control** | Per-run token/cost rollups, hard spend ceiling (`COST_BUDGET_USD`), Redis result cache that dedupes identical agent inputs at zero token cost |
 | 📡 **Live streaming** | WebSocket → SSE → polling fallback chain; terminal runs replay persisted events on load |
@@ -112,7 +112,7 @@ Open **http://localhost:3000** → create a project → **Generate**. The board 
 curl http://localhost:8000/health   # -> {"status":"ok", ...}
 ```
 
-> The backend requires an API key for mutations. Create one on the **Settings** page (bootstrap) or set `BOOTSTRAP_API_KEY` to pre-create it at startup; the frontend stores it in `localStorage` automatically.
+> The backend requires an API key for mutations. Create one on the **Settings** page (bootstrap), set `BOOTSTRAP_API_KEY` to pre-create it at startup, or save an existing key there — the frontend stores it in `localStorage` automatically.
 
 ### Going live
 
@@ -188,6 +188,7 @@ In progress (**V3**, see [`docs/MVP.md`](docs/MVP.md)): YouTube upload with OAut
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — system design
 - [`docs/AGENTS.md`](docs/AGENTS.md) — per-agent contracts
 - [`docs/SETUP.md`](docs/SETUP.md) — detailed setup & troubleshooting
+- [`docs/UPLOAD_IDEMPOTENCY.md`](docs/UPLOAD_IDEMPOTENCY.md) — durable YouTube publish state, retries, and recovery
 - [`docs/MVP.md`](docs/MVP.md) — scope & roadmap
 - [`docs/adr/`](docs/adr/) — architecture decision records
 - [`CHANGELOG.md`](CHANGELOG.md) — release history

@@ -128,12 +128,13 @@ def test_retry_unknown_agent_rejected(client, auth_headers):
     assert response.status_code == 422
 
 
-def test_retry_completed_run_rejected(client, auth_headers):
+def test_retry_completed_run_regenerates_the_requested_stage(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
     _wait_for_terminal(client, run["id"])
     response = client.post(f"/runs/{run['id']}/agents/trend/retry", headers=auth_headers)
-    assert response.status_code == 409
+    assert response.status_code == 200
+    assert response.json()["status"] in ("pending", "running", "completed")
 
 
 def test_cancel_pending_run(client, auth_headers):
@@ -152,6 +153,26 @@ def test_cancel_pending_run(client, auth_headers):
         client.post(f"/runs/{run_id}/cancel", headers=auth_headers).json()["status"]
         == "cancelled"
     )
+
+
+def test_cancel_pending_run_persists(client, auth_headers):
+    """Regression: cancelling a pending run must COMMIT, not just mutate the
+    in-memory ORM object. A fresh read (new session) — which is what the queued
+    worker also does — must see 'cancelled', otherwise the run executes anyway."""
+    project = make_project(client, auth_headers)
+    with get_sessionmaker()() as db:
+        run = Run(project_id=project["id"], status="pending")
+        db.add(run)
+        db.commit()
+        run_id = run.id
+
+    assert client.post(f"/runs/{run_id}/cancel", headers=auth_headers).status_code == 200
+
+    # Fresh HTTP read hits the DB via a new session.
+    assert client.get(f"/runs/{run_id}").json()["status"] == "cancelled"
+    # And the persisted row itself is cancelled (what the worker sees).
+    with get_sessionmaker()() as db:
+        assert db.get(Run, run_id).status == "cancelled"
 
 
 def test_worker_builds():

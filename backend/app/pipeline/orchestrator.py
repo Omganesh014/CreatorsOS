@@ -1,4 +1,4 @@
-"""Pipeline orchestrator: state machine over the 10 agents.
+"""Pipeline orchestrator: state machine over the 14 agents.
 
 Each run is reduced to an explicit state: seed context from already-persisted
 results, run any agent that lacks a `completed` result, gate each stage behind
@@ -209,13 +209,21 @@ def run_pipeline(
                 a: o for a, o in context.items() if _agent_index(a) < start_index
             }
         else:
-            # Checkpoint/resume: skip agents that already completed.
-            done = [
+            # Checkpoint/resume (automatic queue retry): resume at the FIRST
+            # stage that has not completed yet, so already-completed stages are
+            # skipped (their outputs seed `context`) instead of being re-run.
+            # Failed-attempt rows are intentionally left in place so the circuit
+            # breaker can accumulate across queue retries; the single-agent
+            # `resume_from` path above is the one that clears rows. get_run()
+            # dedupes rows per agent for display.
+            completed = {
                 _agent_index(r.agent)
                 for r in results
                 if r.status == "completed"
-            ]
-            start_index = min(done) if done else 0
+            }
+            start_index = 0
+            while start_index < len(AGENT_ORDER) and start_index in completed:
+                start_index += 1
             if start_index >= len(AGENT_ORDER):
                 return  # everything completed already
 
@@ -250,6 +258,11 @@ def run_pipeline(
 
             publish_run_event(run.id, _event(run.id, "agent_started", agent=name))
             agent = get_agent(name)
+            # Inject the run's LLM client (None in mock mode). Without this the
+            # LLM-backed stages hit ``base.real()`` with ``self.llm is None`` and
+            # raise "has no LLM client in real mode" — i.e. real mode dies at the
+            # first agent. Render-stage agents ignore it (they override real()).
+            agent.llm = llm
             # Per-run context for render-stage agents: where to write artifacts
             # and a live progress callback that streams to the board.
             agent.run_id = run_id
@@ -315,9 +328,15 @@ def run_pipeline(
                         time.sleep(settings.mock_delay_ms / 1000)
                     continue
 
+            # Reset usage first so a non-LLM stage (render stages, upload) is
+            # never attributed the previous LLM agent's tokens: they don't call
+            # ``llm.json``, so a stale ``last_usage`` would otherwise be counted
+            # again under their name.
+            if llm is not None:
+                llm.last_usage = None
             try:
                 future = executor.submit(
-                    agent.real if llm is not None else agent.mock,
+                    agent.real if (llm is not None or name in RENDER_STAGES) else agent.mock,
                     project_config,
                     context,
                 )

@@ -283,7 +283,7 @@ describe("AgentResultView", () => {
     render(<AgentResultView result={resultFor("upload")} />);
     expect(screen.getByText("Upload title")).toBeInTheDocument();
     expect(screen.getByText("private")).toBeInTheDocument();
-    expect(screen.getByText(/Draft only/)).toBeInTheDocument();
+    expect(screen.getByText("Prepared draft — not published")).toBeInTheDocument();
   });
 
   it("renders nothing when output is null", () => {

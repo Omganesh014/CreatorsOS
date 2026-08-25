@@ -27,7 +27,7 @@ Below is the human-readable contract per agent.
 | `render` | voice + tts + footage + video | `{"video_url": str, "width": int, "height": int, "fps": int, "duration_s": float, "captions": bool, "captions_url": str}` — FFmpeg assembly with burned-in captions |
 | `thumbnail` | script + seo + render | `{"title_text": str, "style": str, "colors": [str], "composition": str, "image_url": str, "source": "video-frame"\|"gradient"\|"concept", "frame_time_s": float\|null, "quadrant": str\|null}` — samples frames from the rendered video, scores them, and composites the title into the emptiest quadrant |
 | `quality` | everything | `{"dimensions": [{"name": str, "score": int}], "score": int (0..100), "decision": "approve"\|"revise"\|"regenerate", "issues": [str], "fixes": [str], "approved": bool, "degradation": [str]}` — production gate: score ≥ 85 approve, 70–84 revise, < 70 regenerate; only `approve` yields `approved: true`, anything else blocks upload |
-| `upload` | script + seo + video + quality | `{"title": str, "description": str, "scheduled_time": str, "visibility": str, "video_url": str\|null}` |
+| `upload` | script + seo + render + thumbnail | `{"title": str, "description": str, "scheduled_time": str, "visibility": str, "status": "prepared"\|"uploaded", "video_url": str\|null, "video_id": str\|null, "studio_url": str\|null}` — real uploads use a durable, content-addressed idempotency record; retrying the same final MP4 returns the existing video rather than uploading again |
 
 ## Notes
 

@@ -226,11 +226,22 @@ class RenderOutput(BaseModel):
 
 
 class UploadOutput(BaseModel):
+    """Upload metadata + outcome.
+
+    ``status`` is "uploaded" when the video was published to YouTube, else
+    "prepared" (draft package only — no credentials, upload disabled, or a
+    non-fatal upload error). ``video_id`` / ``studio_url`` are set only on a
+    real upload; ``video_url`` then holds the public watch URL.
+    """
+
     title: str
     description: str
     scheduled_time: str
     visibility: str
     video_url: str | None = None
+    status: str = "prepared"
+    video_id: str | None = None
+    studio_url: str | None = None
 
 
 AGENT_OUTPUTS: dict[str, type[BaseModel]] = {

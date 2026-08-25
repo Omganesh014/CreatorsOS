@@ -45,6 +45,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { PipelineBoard } from "@/components/pipeline-board";
 import { AgentResultView } from "@/components/agent-results";
+import { ReadinessPanel } from "@/components/readiness-panel";
+import { RunManifestPanel } from "@/components/run-manifest-panel";
+import { RunDiagnostics } from "@/components/run-diagnostics";
 import {
   cancelRun,
   createRun,
@@ -81,6 +84,9 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  // Bumped on in-place retry so the board (keyed on runId) remounts and
+  // re-subscribes — a retry reuses the same run id, so the id alone won't.
+  const [boardNonce, setBoardNonce] = useState(0);
 
   const projectQuery = useQuery({
     queryKey: ["project", projectId],
@@ -140,8 +146,13 @@ export function ProjectView({ projectId }: { projectId: string }) {
       retryAgent(runId, agent),
     onSuccess: (run) => {
       setActiveRunId(run.id);
+      setBoardNonce((n) => n + 1);
       invalidateProject();
-      toast.success("Retrying failed agent");
+      // Retry reuses the run id, so the detail query key is unchanged — refetch
+      // it explicitly to reflect the reset (dropped stages, status → pending).
+      queryClient.invalidateQueries({ queryKey: ["run", run.id] });
+      queryClient.invalidateQueries({ queryKey: ["run-manifest", run.id] });
+      toast.success("Regenerating from that stage");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : String(e)),
   });
@@ -176,6 +187,16 @@ export function ProjectView({ projectId }: { projectId: string }) {
       toast.error(e instanceof Error ? e.message : String(e));
     }
   };
+
+  // Regenerate a specific stage of the active run (drops it + everything after,
+  // then resumes). Shares the retry mutation, so the board remounts too.
+  const onRegenerate = (agent: AgentName) => {
+    if (!activeRunId) return;
+    retryMutation.mutate({ runId: activeRunId, agent });
+  };
+
+  const mutating =
+    rerunMutation.isPending || cancelMutation.isPending || retryMutation.isPending;
 
   const project = projectQuery.data;
   if (projectQuery.isLoading || !project) {
@@ -232,12 +253,33 @@ export function ProjectView({ projectId }: { projectId: string }) {
         </div>
       </div>
 
+      <ReadinessPanel compact />
+
       {statsQuery.data && <StatsRow stats={statsQuery.data} />}
 
       {run ? (
         <>
-          <PipelineBoard runId={run.id} onTerminal={onTerminal} />
-          <RunResults results={run.results} />
+          <PipelineBoard
+            key={`${run.id}:${boardNonce}`}
+            runId={run.id}
+            onTerminal={onTerminal}
+          />
+          {(run.status === "failed" || run.status === "cancelled") && (
+            <RunDiagnostics
+              run={run}
+              results={run.results}
+              onRegenerate={onRegenerate}
+              onRerun={() => rerunMutation.mutate(run.id)}
+              busy={mutating}
+            />
+          )}
+          {run.status === "completed" && <RunManifestPanel runId={run.id} />}
+          <RunResults
+            results={run.results}
+            run={run}
+            onRegenerate={onRegenerate}
+            busy={mutating}
+          />
         </>
       ) : (
         <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
@@ -258,7 +300,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
         onRerun={(runId) => rerunMutation.mutate(runId)}
         onRetry={retryFailed}
         onCancel={(runId) => cancelMutation.mutate(runId)}
-        busy={rerunMutation.isPending || cancelMutation.isPending || retryMutation.isPending}
+        busy={mutating}
       />
     </div>
   );
@@ -484,7 +526,21 @@ function RunsTable({
   );
 }
 
-function RunResults({ results }: { results: AgentResult[] }) {
+function RunResults({
+  results,
+  run,
+  onRegenerate,
+  busy = false,
+}: {
+  results: AgentResult[];
+  run?: Run | null;
+  onRegenerate?: (agent: AgentName) => void;
+  busy?: boolean;
+}) {
+  // A regenerate re-runs the pipeline from a stage; the backend rejects it while
+  // a run is still in flight, so only offer it on a settled run.
+  const canRegen =
+    !!onRegenerate && !!run && run.status !== "pending" && run.status !== "running";
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -525,12 +581,27 @@ function RunResults({ results }: { results: AgentResult[] }) {
                   </span>
                   <CardTitle className="text-sm">{AGENT_META[result.agent].role}</CardTitle>
                 </div>
-                <Badge
-                  variant={result.status === "completed" ? "default" : "destructive"}
-                  className="bg-white/5 text-muted-foreground capitalize"
-                >
-                  {result.status}
-                </Badge>
+                <div className="flex items-center gap-1.5">
+                  {canRegen && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      className="text-muted-foreground hover:text-white"
+                      onClick={() => onRegenerate?.(result.agent)}
+                      title={`Drop ${AGENT_META[result.agent].role} and every stage after it, then re-run from here`}
+                    >
+                      <Sparkles className="size-3" />
+                      <span className="hidden sm:inline">Regenerate</span>
+                    </Button>
+                  )}
+                  <Badge
+                    variant={result.status === "completed" ? "default" : "destructive"}
+                    className="bg-white/5 text-muted-foreground capitalize"
+                  >
+                    {result.status}
+                  </Badge>
+                </div>
               </div>
             </CardHeader>
             {result.error && (

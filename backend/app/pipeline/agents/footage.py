@@ -6,6 +6,7 @@ render stage feeds into the final assembly.
 """
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from app.config import get_settings
@@ -23,8 +24,47 @@ logger = logging.getLogger(__name__)
 class FootageAgent(Agent):
     name = "footage"
     description = "Collects and cuts stock footage (or generated stills) per scene."
-    input_keys = ("video",)
+    # ``tts`` is needed only for the talking-head avatar path (its narration
+    # audio + timing); the stock/stills path uses only ``video``.
+    input_keys = ("video", "tts")
     render_stage = True
+
+    def _try_avatar(
+        self, settings: Any, context: dict[str, Any], out_dir: Path
+    ) -> dict[str, Any] | None:
+        """Render one full-length talking-head clip lip-synced to the narration.
+
+        Returns a single-clip dict on success, or ``None`` to signal the caller
+        to fall back to the stock/stills path (no key, no audio, or a provider
+        failure — all non-fatal by design)."""
+        from app.pipeline.avatar import AvatarError, render_talking_head
+
+        tts = context.get("tts") if isinstance(context.get("tts"), dict) else {}
+        audio_url = tts.get("audio_url")
+        duration = float(tts.get("duration_s") or 0.0)
+        if not audio_url or duration <= 0:
+            logger.warning("footage: avatar enabled but narration audio missing; falling back")
+            return None
+
+        audio_path = (Path(settings.media_dir) / audio_url[len("/media/"):]).resolve()
+        text = " ".join(seg.get("text", "") for seg in (tts.get("segments") or []))
+        out_path = out_dir / "avatar.mp4"
+        try:
+            provider = render_talking_head(
+                settings, audio_path=audio_path, text=text, out_path=out_path
+            )
+        except AvatarError as exc:
+            logger.warning("footage: avatar render failed (%s); falling back to stock/stills", exc)
+            return None
+
+        self.report_progress(100)
+        return {
+            "index": 0,
+            "url": f"/media/runs/{self.run_id}/footage/avatar.mp4",
+            "source": "avatar",
+            "duration_s": round(duration, 2),
+            "description": f"AI presenter ({provider}) narrating the full script",
+        }
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         settings = get_settings()
@@ -51,6 +91,16 @@ class FootageAgent(Agent):
     def real(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         settings = get_settings()
         scenes = context["video"]["scenes"]
+        out_dir = artifact_dir(self.run_id, self.name)
+
+        # Talking-head avatar: one presenter clip lip-synced to the narration
+        # replaces per-scene footage. Any failure falls through to stock/stills.
+        if settings.avatar_enabled:
+            avatar_clip = self._try_avatar(settings, context, out_dir)
+            if avatar_clip is not None:
+                return {"clips": [avatar_clip], "total_duration_s": avatar_clip["duration_s"]}
+            logger.info("footage: avatar path unavailable; using stock/stills")
+
         if not settings.pexels_api_key:
             logger.info("footage: no PEXELS_API_KEY; falling back to generated stills")
             return self.mock(config, context)

@@ -204,7 +204,9 @@ def test_full_api_run_renders_video(client, auth_headers) -> None:
     # manifest: written for the run, exposes the honest provider map
     assert detail["manifest_url"] == f"/media/runs/{run['id']}/manifest.json"
     manifest = client.get(f"/runs/{run['id']}/manifest").json()
-    assert manifest["providers"]["tts"] == "synthetic"
+    # Mock mode still uses the keyless Edge TTS provider when it is reachable;
+    # synthetic audio is its intended offline fallback.
+    assert manifest["providers"]["tts"] in ("edge-tts", "synthetic")
     assert manifest["providers"]["footage"] == "generated"
     assert manifest["providers"]["render"] == "ffmpeg"
     assert manifest["mode"] == "free"

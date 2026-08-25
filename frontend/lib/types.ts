@@ -5,6 +5,7 @@ export type RunStatus = "pending" | "running" | "completed" | "failed" | "cancel
 export type EventType =
   | "run_started"
   | "agent_started"
+  | "agent_progress"
   | "agent_completed"
   | "agent_failed"
   | "run_completed"
@@ -79,7 +80,7 @@ export interface Run {
 
 export interface AgentResult {
   agent: AgentName;
-  status: "completed" | "failed";
+  status: AgentStatus;
   contract_version: number;
   input_tokens: number;
   output_tokens: number;
@@ -87,6 +88,7 @@ export interface AgentResult {
   output: AgentOutput | null;
   error: string | null;
   created_at: string;
+  progress?: number;
 }
 
 // Per-agent output contracts, mirroring backend/app/pipeline/base.py AGENT_OUTPUTS.
@@ -274,6 +276,11 @@ export interface UploadOutput {
   scheduled_time: string;
   visibility: string;
   video_url: string | null;
+  // Real-mode upload result (V3). "prepared" = draft metadata only (mock,
+  // disabled, or degraded); "uploaded" = published to YouTube.
+  status?: "prepared" | "uploaded" | string;
+  video_id?: string | null;
+  studio_url?: string | null;
 }
 
 export type AgentOutput =
@@ -300,6 +307,13 @@ export interface RunDetail extends Run {
   manifest_url: string | null;
 }
 
+export interface RunManifestYouTube {
+  status: string;
+  url: string | null;
+  video_id: string | null;
+  visibility: string | null;
+}
+
 export interface RunManifest {
   schema_version: number;
   run_id: string;
@@ -312,6 +326,7 @@ export interface RunManifest {
     footage: string;
     render: string;
     thumbnail: string;
+    upload: string;
   };
   video: {
     width: number | null;
@@ -322,8 +337,35 @@ export interface RunManifest {
   };
   captions_url: string | null;
   thumbnail_url: string | null;
+  youtube: RunManifestYouTube;
   cost: { estimated_usd: number; currency: string };
   degradation: QualityDegradation[];
+}
+
+// Redacted mirror of backend Readiness (schemas.py). Booleans/enums only —
+// never carries a secret value, just whether each provider is configured.
+export interface Readiness {
+  mock: boolean;
+  gemini: boolean;
+  gemini_model: string;
+  gemini_model_strong: string;
+  elevenlabs: boolean;
+  edge_tts: boolean;
+  voice_ready: boolean;
+  pexels: boolean;
+  avatar_enabled: boolean;
+  avatar_provider: string;
+  avatar_ready: boolean;
+  footage_ready: boolean;
+  youtube_upload_enabled: boolean;
+  youtube_ready: boolean;
+  youtube_privacy_status: string;
+  can_upload: boolean;
+  quality_approve_threshold: number;
+  quality_revise_threshold: number;
+  cost_budget_usd: number;
+  render_width: number;
+  render_height: number;
 }
 
 export interface ProjectStats {
@@ -349,6 +391,7 @@ export interface RunEvent {
   status: RunStatus;
   error: string | null;
   output: Record<string, unknown> | null;
+  progress: number | null;
   timestamp: string;
 }
 

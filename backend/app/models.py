@@ -72,6 +72,9 @@ class Run(Base):
     results: Mapped[list["AgentResult"]] = relationship(
         back_populates="run", cascade="all, delete-orphan", order_by="AgentResult.created_at"
     )
+    uploads: Mapped[list["VideoUpload"]] = relationship(
+        back_populates="run", cascade="all, delete-orphan", order_by="VideoUpload.created_at"
+    )
 
 
 class AgentResult(Base):
@@ -98,6 +101,73 @@ class AgentResult(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     run: Mapped["Run"] = relationship(back_populates="results")
+
+
+# --- Upload state machine ---------------------------------------------------
+# A publish to YouTube is the one pipeline side effect we cannot undo, so it
+# gets its own durable record instead of living only in an AgentResult row.
+# Two things make an AgentResult insufficient:
+#   1. The worker can die *after* YouTube accepts the video but *before* the
+#      AgentResult commit — on retry the agent would upload a second copy.
+#   2. `resume_from="upload"` deliberately deletes the upload AgentResult row,
+#      which would otherwise erase all memory that we already published.
+# video_uploads survives both: it is written before the network call and is
+# never deleted by a stage re-run (only by deleting the whole run).
+UPLOAD_NOT_STARTED = "not_started"
+UPLOAD_UPLOADING = "uploading"
+UPLOAD_UPLOADED = "uploaded"
+UPLOAD_PUBLISHED = "published"
+UPLOAD_FAILED = "failed"
+
+# States that mean "the video already exists on YouTube" — never upload again.
+UPLOAD_TERMINAL_SUCCESS = frozenset({UPLOAD_UPLOADED, UPLOAD_PUBLISHED})
+
+
+class VideoUpload(Base):
+    """Durable, idempotent record of one logical publish.
+
+    The identity of a publish is (run, exact video bytes), hashed into
+    `idempotency_key`. Retrying the same run with the same rendered video
+    resolves to this row and short-circuits; re-rendering produces different
+    bytes, hence a different key, hence a legitimately separate upload.
+    """
+
+    __tablename__ = "video_uploads"
+    __table_args__ = (
+        # The idempotency boundary itself. Concurrent workers race to INSERT;
+        # exactly one wins and the loser reads the winner's row.
+        UniqueConstraint("idempotency_key", name="uq_video_uploads_idempotency"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    # sha256(run_id + video bytes) — see compute_idempotency_key().
+    idempotency_key: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(20), default=UPLOAD_NOT_STARTED, index=True)
+
+    # Identity of the artifact we published, so the UI can prove *which* file
+    # is live and detect that the current render no longer matches.
+    video_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    video_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    # YouTube's side of the world.
+    video_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    video_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    studio_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    privacy_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Resumable session (the `Location` header). Persisted *before* any bytes
+    # are sent so an interrupted upload resumes instead of creating a new video.
+    session_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+    uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    run: Mapped["Run"] = relationship(back_populates="uploads")
 
 
 class ApiKey(Base):

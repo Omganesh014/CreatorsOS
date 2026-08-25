@@ -35,18 +35,19 @@ interface AgentNodeData extends Record<string, unknown> {
   description: string;
   status: AgentStatus;
   leftToRight: boolean;
+  progress?: number;
 }
 
 const STATUS_GLOW: Record<AgentStatus, string> = {
   pending: "",
-  running: "box-shadow: 0 0 18px oklch(0.7 0.16 220 / 0.5);",
-  completed: "box-shadow: 0 0 18px oklch(0.75 0.18 160 / 0.4);",
-  failed: "box-shadow: 0 0 18px oklch(0.7 0.2 25 / 0.4);",
-  cancelled: "box-shadow: 0 0 18px oklch(0.75 0.17 75 / 0.4);",
+  running: "0 0 18px oklch(0.7 0.16 220 / 0.5)",
+  completed: "0 0 18px oklch(0.75 0.18 160 / 0.4)",
+  failed: "0 0 18px oklch(0.7 0.2 25 / 0.4)",
+  cancelled: "0 0 18px oklch(0.75 0.17 75 / 0.4)",
 };
 
 function AgentNode({ data }: NodeProps<Node<AgentNodeData>>) {
-  const { name, role, description, status, leftToRight } = data;
+  const { name, role, description, status, leftToRight, progress } = data;
   const accent = AGENT_ACCENTS[name];
   const done = status === "completed";
   const isRunning = status === "running";
@@ -59,6 +60,14 @@ function AgentNode({ data }: NodeProps<Node<AgentNodeData>>) {
         ...(done || isRunning ? { background: `color-mix(in oklab, ${accent} 12%, transparent)` } : {}),
       }}
     >
+      {isRunning && progress !== undefined && progress > 0 && (
+        <div className="absolute inset-x-3 bottom-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{ width: `${Math.min(100, Math.max(0, progress))}%`, background: accent }}
+          />
+        </div>
+      )}
       {done && (
         <span
           className="pointer-events-none absolute inset-0 rounded-xl opacity-0 transition-opacity duration-300 hover:opacity-100"
@@ -116,7 +125,27 @@ export function PipelineBoard({
   const applyEvent = useCallback((event: RunEvent) => {
     const agent = event.agent;
     if (event.type === "agent_started" && agent) {
-      setResults((prev) => [...prev.filter((r) => r.agent !== agent)]);
+      setResults((prev) => [
+        ...prev.filter((r) => r.agent !== agent),
+        {
+          agent,
+          status: "running",
+          contract_version: 1,
+          input_tokens: 0,
+          output_tokens: 0,
+          cost_usd: 0,
+          output: null,
+          error: null,
+          created_at: event.timestamp,
+          progress: 0,
+        },
+      ]);
+    } else if (event.type === "agent_progress" && agent) {
+      setResults((prev) =>
+        prev.map((r) =>
+          r.agent === agent ? { ...r, progress: event.progress ?? r.progress } : r,
+        ),
+      );
     } else if (event.type === "agent_completed" && agent) {
       setResults((prev) => [
         ...prev.filter((r) => r.agent !== agent),
@@ -273,6 +302,8 @@ export function PipelineBoard({
     return AGENT_ORDER.map((name) => {
       const meta = AGENT_META[name];
       const { x, y } = nodePosition(name);
+      const status = statusFor(name, results);
+      const progress = results.find((r) => r.agent === name)?.progress;
       return {
         id: name,
         type: "agent",
@@ -281,8 +312,9 @@ export function PipelineBoard({
           name,
           role: meta.role,
           description: meta.description,
-          status: statusFor(name, results),
+          status,
           leftToRight: isTopRow(name),
+          ...(status === "running" && progress !== undefined ? { progress } : {}),
         } satisfies AgentNodeData,
       };
     });

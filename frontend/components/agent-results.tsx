@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Check, ClipboardCopy, Download, Eye, EyeOff } from "lucide-react";
+import {
+  Check,
+  ClipboardCopy,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  PlayCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -544,29 +552,60 @@ function RenderView({ output }: { output: RenderOutput }) {
 }
 
 function UploadView({ output }: { output: UploadOutput }) {
+  const uploaded = output.status === "uploaded" && !!output.video_url;
   return (
     <div className="space-y-3">
+      {uploaded ? (
+        <div className="space-y-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <PlayCircle className="size-4 text-red-300" />
+            <span className="text-sm font-medium text-red-100">Published to YouTube</span>
+            <Badge variant="outline" className="border-white/15 text-xs capitalize">
+              {output.visibility}
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm" className="border-red-400/30 bg-red-500/10">
+              <a href={output.video_url ?? undefined} target="_blank" rel="noreferrer">
+                <PlayCircle className="size-3.5" /> Watch <ExternalLink className="size-3" />
+              </a>
+            </Button>
+            {output.studio_url && (
+              <Button asChild variant="outline" size="sm">
+                <a href={output.studio_url} target="_blank" rel="noreferrer">
+                  Open in Studio <ExternalLink className="size-3" />
+                </a>
+              </Button>
+            )}
+          </div>
+          {output.video_id && (
+            <p className="font-mono text-xs text-muted-foreground">id: {output.video_id}</p>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-lg border border-white/10 bg-muted/40 px-3 py-2.5">
+          <p className="text-sm font-medium">Prepared draft — not published</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            The upload package is ready. A run publishes only when it&apos;s in real mode, passes the
+            quality gate, and <code className="font-mono">YOUTUBE_UPLOAD_ENABLED</code> is set with
+            valid credentials.
+          </p>
+        </div>
+      )}
       <Section label="Title">
         <p className="font-medium">{output.title}</p>
       </Section>
       <Section label="Description">
-        <p>{output.description}</p>
+        <p className="whitespace-pre-wrap">{output.description}</p>
       </Section>
       <div className="flex flex-wrap items-start gap-2">
         <Section label="Scheduled">
-          <p>{output.scheduled_time}</p>
+          <p>{output.scheduled_time || "—"}</p>
         </Section>
         <Section label="Visibility">
-          <p>{output.visibility}</p>
+          <p className="capitalize">{output.visibility}</p>
         </Section>
       </div>
-      <Section label="Video">
-        {output.video_url ? (
-          <p className="break-all font-mono text-xs">{output.video_url}</p>
-        ) : (
-          <p className="text-muted-foreground">Draft only — real upload lands in V3.</p>
-        )}
-      </Section>
     </div>
   );
 }

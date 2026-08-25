@@ -96,6 +96,50 @@ class Settings(BaseSettings):
     render_width: int = 1280
     render_height: int = 720
 
+    # --- YouTube upload (V3) ---
+    # Direct upload runs in the UploadAgent, gated behind quality approval.
+    # It uses an OAuth2 *installed-app* refresh token (headless, no browser at
+    # run time): obtain it once with ``scripts/get_youtube_refresh_token.py``
+    # and paste CLIENT_ID / CLIENT_SECRET / REFRESH_TOKEN below. When
+    # ``youtube_upload_enabled`` is false (default) or any credential is
+    # missing, the UploadAgent prepares the metadata package but does NOT
+    # upload — so a misconfigured run can never surprise-publish a video.
+    youtube_upload_enabled: bool = False
+    youtube_client_id: str = ""
+    youtube_client_secret: str = ""
+    youtube_refresh_token: str = ""
+    # Privacy of freshly uploaded videos: "private" | "unlisted" | "public".
+    # Default "private" so uploads are never public without an explicit choice.
+    youtube_privacy_status: str = "private"
+    # Numeric YouTube category id (22 = People & Blogs, 27 = Education,
+    # 28 = Science & Technology). See the categories list in the docs.
+    youtube_category_id: str = "22"
+    # Whether the uploaded video is "made for kids" (COPPA self-designation).
+    youtube_made_for_kids: bool = False
+    # Upload chunk size in bytes for the resumable session (8 MiB multiple).
+    youtube_upload_chunk_bytes: int = 8 * 1024 * 1024
+
+    # --- talking-head avatar (V3) ---
+    # A single AI-presenter clip lip-synced to the narration replaces the
+    # per-scene stock/still footage. Provider-agnostic: D-ID is implemented,
+    # HeyGen is pluggable. Requires a real presenter face (image path or public
+    # URL). When disabled, no key, or the render fails, the footage stage falls
+    # back to the existing Pexels/stills path and quality records the degrade.
+    avatar_enabled: bool = False
+    avatar_provider: str = "d-id"  # "d-id" | "heygen"
+    d_id_api_key: str = ""
+    heygen_api_key: str = ""
+    # Presenter face: a local image path OR a public image URL (one is enough).
+    avatar_image_path: str = ""
+    avatar_image_url: str = ""
+    # Optional D-ID stock presenter id (used instead of a supplied image).
+    avatar_presenter_id: str = ""
+    # HeyGen avatar + voice ids (only used when avatar_provider == "heygen").
+    heygen_avatar_id: str = ""
+    heygen_voice_id: str = ""
+    # Max seconds to poll a provider for the finished talking-head render.
+    avatar_poll_timeout_s: int = 300
+
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),
         env_file_encoding="utf-8",

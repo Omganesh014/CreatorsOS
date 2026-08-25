@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "creatoros-backend"
 version = "0.1.0"
-description = "CreatorOS pipeline backend — FastAPI, 10-agent orchestrator, SSE event stream."
+description = "CreatorOS pipeline backend — FastAPI, 14-agent orchestrator, SSE event stream."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

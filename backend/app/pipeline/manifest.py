@@ -21,7 +21,7 @@ from app.config import get_settings
 MANIFEST_FILENAME = "manifest.json"
 
 # Paid providers that flip a run into "premium" mode.
-PAID_PROVIDERS = {"gemini", "elevenlabs", "pexels"}
+PAID_PROVIDERS = {"gemini", "elevenlabs", "pexels", "d-id", "heygen", "avatar", "youtube"}
 
 
 def _provider_for(agent: str, output: dict[str, Any]) -> str:
@@ -32,11 +32,15 @@ def _provider_for(agent: str, output: dict[str, Any]) -> str:
         sources = {c.get("source") for c in output.get("clips", []) if isinstance(c, dict)}
         if not sources:
             return "unknown"
+        if sources == {"avatar"}:
+            return "avatar"
         return "pexels" if sources == {"pexels"} else "generated"
     if agent == "thumbnail":
         return output.get("source") or "concept"
     if agent == "render":
         return "ffmpeg"
+    if agent == "upload":
+        return "youtube" if output.get("status") == "uploaded" else "n/a"
     return "n/a"
 
 
@@ -54,7 +58,7 @@ def build_manifest(
     outputs = {r["agent"]: (r.get("output") or {}) for r in completed}
 
     providers: dict[str, str] = {}
-    for name in ("llm", "research", "tts", "footage", "render", "thumbnail"):
+    for name in ("llm", "research", "tts", "footage", "render", "thumbnail", "upload"):
         if name == "llm":
             models = {r.get("model") for r in completed if r.get("model")}
             providers["llm"] = next(iter(models), "mock") if models else "mock"
@@ -78,6 +82,14 @@ def build_manifest(
         "captions_burned": bool(render.get("captions", True)),
     }
 
+    upload = outputs.get("upload") or {}
+    youtube: dict[str, Any] = {
+        "status": upload.get("status", "n/a"),
+        "url": upload.get("video_url"),
+        "video_id": upload.get("video_id"),
+        "visibility": upload.get("visibility"),
+    }
+
     mode = "premium" if any(p in PAID_PROVIDERS for p in providers.values()) else "free"
 
     degradation_entries: list[dict[str, Any]] = []
@@ -94,6 +106,7 @@ def build_manifest(
         "video": video_specs,
         "captions_url": render.get("captions_url"),
         "thumbnail_url": (outputs.get("thumbnail") or {}).get("image_url"),
+        "youtube": youtube,
         "cost": {
             "estimated_usd": estimated_cost,
             "currency": "USD",

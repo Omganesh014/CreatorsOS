@@ -6,6 +6,7 @@ import type {
   ProjectConfig,
   ProjectDetail,
   ProjectStats,
+  Readiness,
   Run,
   RunDetail,
   RunManifest,
@@ -143,4 +144,14 @@ export function resolveMediaUrl(path: string | null | undefined): string | null 
 
 export function getProjectStats(projectId: string): Promise<ProjectStats> {
   return request<ProjectStats>(`/projects/${projectId}/stats`);
+}
+
+export function getReadiness(): Promise<Readiness> {
+  return request<Readiness>("/config/readiness");
+}
+
+// Regenerate a completed/failed run from a chosen stage (drops that stage and
+// everything after, then resumes). Shares the retry endpoint.
+export function regenerateFromAgent(runId: string, agent: string): Promise<Run> {
+  return retryAgent(runId, agent);
 }

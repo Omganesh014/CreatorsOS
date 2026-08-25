@@ -42,16 +42,18 @@ def test_build_manifest_schema() -> None:
     assert manifest["run_id"] == "run-123"
     assert set(manifest) == {
         "schema_version", "run_id", "generated_at", "mode", "providers",
-        "video", "captions_url", "thumbnail_url", "cost", "degradation",
+        "video", "captions_url", "thumbnail_url", "youtube", "cost", "degradation",
     }
     # full provider map covers every pipeline stage
     assert set(manifest["providers"]) == {
         "llm", "research", "tts", "footage", "render", "thumbnail",
+        "upload",
     }
     assert manifest["providers"]["tts"] == "edge-tts"
     assert manifest["providers"]["footage"] == "generated"
     assert manifest["providers"]["thumbnail"] == "video-frame"
     assert manifest["providers"]["render"] == "ffmpeg"
+    assert manifest["providers"]["upload"] == "n/a"
     # cost summed from AgentResult rows
     assert manifest["cost"] == {"estimated_usd": 0.0016, "currency": "USD"}
     # video specs come from the render output, not hard-coded
@@ -61,6 +63,9 @@ def test_build_manifest_schema() -> None:
     }
     assert manifest["captions_url"] == "/media/runs/x/render/captions.srt"
     assert manifest["thumbnail_url"] == "/media/runs/x/thumbnail/thumbnail.png"
+    assert manifest["youtube"] == {
+        "status": "n/a", "url": None, "video_id": None, "visibility": None,
+    }
     # degradation entries carried through from the quality agent
     assert manifest["degradation"] == [
         {"component": "Visual", "provider": "generated-stills", "reason": "no pexels"}
@@ -78,7 +83,7 @@ def test_build_manifest_free_mode_and_mock_providers() -> None:
     assert manifest["mode"] == "free"
     assert manifest["providers"] == {
         "llm": "mock", "research": "mock", "tts": "synthetic", "footage": "generated",
-        "render": "ffmpeg", "thumbnail": "concept",
+        "render": "ffmpeg", "thumbnail": "concept", "upload": "n/a",
     }
     assert manifest["cost"]["estimated_usd"] == 0.0
     assert manifest["video"]["width"] is None  # no render output yet
@@ -132,10 +137,11 @@ def test_manifest_endpoint_and_run_detail(client, auth_headers) -> None:
     assert manifest["run_id"] == run["id"]
     assert set(manifest["providers"]) == {
         "llm", "research", "tts", "footage", "render", "thumbnail",
+        "upload",
     }
     # mock-mode run: honest free list, no paid providers
     assert manifest["mode"] == "free"
-    assert manifest["providers"]["tts"] == "synthetic"
+    assert manifest["providers"]["tts"] in ("edge-tts", "synthetic")
     assert manifest["providers"]["thumbnail"] in ("video-frame", "gradient", "concept")
     assert manifest["video"]["width"] is not None
     cost = manifest["cost"]["estimated_usd"]

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ReadinessPanel } from "@/components/readiness-panel";
 
 import {
   createApiKey,
@@ -32,6 +33,7 @@ export default function SettingsPage() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [name, setName] = useState("");
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [savedKey, setSavedKey] = useState("");
   const [busy, setBusy] = useState(false);
   const stored = useSyncExternalStore(subscribeApiKey, getApiKey, () => null);
 
@@ -73,6 +75,14 @@ export default function SettingsPage() {
     }
   };
 
+  const saveExisting = () => {
+    const key = savedKey.trim();
+    if (!key) return;
+    setApiKey(key);
+    setSavedKey("");
+    toast.success("Key saved for this browser");
+  };
+
   const revoke = async (key: ApiKey) => {
     if (!confirm(`Revoke key "${key.name}" (${key.prefix})? This cannot be undone.`)) return;
     try {
@@ -102,6 +112,8 @@ export default function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <ReadinessPanel />
 
       <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
         <CardHeader>
@@ -143,6 +155,35 @@ export default function SettingsPage() {
               </Button>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <KeyRound className="size-4" /> Use an existing key
+          </CardTitle>
+          <CardDescription>
+            Already have a key (e.g. set via <code>BOOTSTRAP_API_KEY</code>)?
+            Save it to this browser here — no key creation needed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="existing-key">API key</Label>
+            <Input
+              id="existing-key"
+              placeholder="cos_..."
+              value={savedKey}
+              onChange={(e) => setSavedKey(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveExisting();
+              }}
+            />
+          </div>
+          <Button onClick={saveExisting} disabled={!savedKey.trim()}>
+            Save key
+          </Button>
         </CardContent>
       </Card>
 

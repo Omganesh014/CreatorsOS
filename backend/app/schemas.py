@@ -19,6 +19,49 @@ class WorkerHealth(BaseModel):
     dead_letter: int = 0
 
 
+class Readiness(BaseModel):
+    """Redacted, read-only snapshot of what the pipeline can actually do.
+
+    Every field is a boolean, an enum, or a non-secret scalar (model names,
+    thresholds, dimensions). It NEVER echoes an API key, token, or secret —
+    only whether each one is present — so the UI can render a "real-mode
+    readiness" panel without exposing credentials. Booleans answer the
+    creator's real questions: *are we running for real, which providers will
+    run, and will this actually upload?*
+    """
+
+    # Mode
+    mock: bool
+    # LLM (script/research/SEO/quality)
+    gemini: bool
+    gemini_model: str
+    gemini_model_strong: str
+    # Narration chain: ElevenLabs -> edge-tts (free) -> synthetic
+    elevenlabs: bool
+    edge_tts: bool = True
+    voice_ready: bool
+    # Footage: avatar -> Pexels -> generated stills
+    pexels: bool
+    avatar_enabled: bool
+    avatar_provider: str
+    avatar_ready: bool
+    footage_ready: bool
+    # Publish
+    youtube_upload_enabled: bool
+    youtube_ready: bool
+    youtube_privacy_status: str
+    # Whether a completed, approved run would publish (creds + enabled).
+    # The quality gate still applies at run time — see ``can_upload`` note.
+    can_upload: bool
+    # Quality gate
+    quality_approve_threshold: int
+    quality_revise_threshold: int
+    # Budget / render
+    cost_budget_usd: float
+    render_width: int
+    render_height: int
+
+
 class Paginated[T](BaseModel):
     items: list[T]
     total: int
@@ -93,6 +136,41 @@ class RunDetail(RunOut):
     total_output_tokens: int = 0
     # /media URL of <runs/<id>/manifest.json> when the run completed.
     manifest_url: str | None = None
+
+
+UploadState = Literal["not_started", "uploading", "uploaded", "published", "failed"]
+
+
+class UploadRecordOut(BaseModel):
+    """Durable publish state for a run — the answer to "did this go out?".
+
+    Backed by ``video_uploads`` rather than the upload AgentResult, so it stays
+    true across worker crashes and stage re-runs. ``published`` is the field to
+    trust: when it is true the video exists on YouTube and no retry will upload
+    it again.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    run_id: str
+    status: UploadState
+    published: bool
+    attempts: int = 0
+    video_id: str | None = None
+    video_url: str | None = None
+    studio_url: str | None = None
+    privacy_status: str | None = None
+    video_bytes: int | None = None
+    error: str | None = None
+    # True when a resumable session is stored: an interrupted upload will be
+    # resumed rather than restarted.
+    has_session: bool = False
+    # Content hash of (run, video bytes) — the idempotency boundary. Not a
+    # secret; it identifies which artifact was published.
+    idempotency_key: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    uploaded_at: str | None = None
 
 
 class ProjectStats(BaseModel):
