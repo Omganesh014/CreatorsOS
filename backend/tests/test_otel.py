@@ -76,9 +76,15 @@ def test_setup_otel_with_endpoint_uses_settings_app_version(monkeypatch) -> None
 
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
     monkeypatch.setenv("OTEL_SERVICE_NAME", "creatoros-test")
-    with patch.object(otel, "_configured", False):
-        assert otel.setup_otel() is True
+    try:
+        with patch.object(otel, "_configured", False):
+            assert otel.setup_otel() is True
+            provider = trace.get_tracer_provider()
+            assert provider.resource.attributes["service.version"] == "0.1.0"
+            assert provider.resource.attributes["service.name"] == "creatoros-test"
+    finally:
+        otel._configured = False
         provider = trace.get_tracer_provider()
-        assert provider.resource.attributes["service.version"] == "0.1.0"
-        assert provider.resource.attributes["service.name"] == "creatoros-test"
-    otel._configured = False
+        if hasattr(provider, "shutdown"):
+            provider.shutdown()
+

@@ -64,8 +64,8 @@ def test_cache_hit_skips_agent_but_persists_result(client, auth_headers, monkeyp
 
     start = time.monotonic()
     while time.monotonic() - start < 10:
-        detail = client.get(f"/runs/{run['id']}").json()
-        if detail["status"] in ("completed", "failed", "cancelled"):
+        detail = client.get(f"/runs/{run['id']}", headers=auth_headers).json()
+        if detail.get("status") in ("completed", "failed", "cancelled"):
             break
         time.sleep(0.05)
 

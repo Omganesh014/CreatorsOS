@@ -38,11 +38,17 @@ class Project(Base):
     audience: Mapped[str] = mapped_column(String(100))
     language: Mapped[str] = mapped_column(String(40))
     upload_time: Mapped[str] = mapped_column(String(5))
+    # Owning browser user (OAuth sessions). Null for operator/API-key-created
+    # projects, which every authenticated identity may see.
+    owner_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
+    owner: Mapped["User"] = relationship(back_populates="projects")
     runs: Mapped[list["Run"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", order_by="Run.created_at"
     )
@@ -168,6 +174,52 @@ class VideoUpload(Base):
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     run: Mapped["Run"] = relationship(back_populates="uploads")
+
+
+class User(Base):
+    """A browser user, provisioned by OAuth/OIDC sign-in (no passwords)."""
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    # Provider-stable identity: "google" + the OIDC `sub` claim.
+    provider: Mapped[str] = mapped_column(String(32), default="google")
+    subject: Mapped[str] = mapped_column(String(128))
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    sessions: Mapped[list["UserSession"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    projects: Mapped[list["Project"]] = relationship(back_populates="owner")
+
+    __table_args__ = (
+        UniqueConstraint("provider", "subject", name="uq_users_provider_subject"),
+    )
+
+
+class UserSession(Base):
+    """A DB-backed browser session; the cookie holds only the raw token."""
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    # SHA-256 of the opaque cookie token — the raw value is never stored.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    user: Mapped["User"] = relationship(back_populates="sessions")
 
 
 class ApiKey(Base):

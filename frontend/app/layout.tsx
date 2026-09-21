@@ -6,6 +6,8 @@ import { Toaster } from "sonner";
 
 import "./globals.css";
 
+import { UserMenu } from "@/components/user-menu";
+import { AuthGate, AuthProvider } from "@/lib/auth";
 import { QueryProvider } from "@/lib/query";
 
 const inter = Inter({
@@ -33,6 +35,7 @@ export default function RootLayout(props: LayoutProps<"/">) {
       className={`dark ${inter.variable} ${jetbrains.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <AuthProvider>
         <div className="creatoros-backdrop" aria-hidden>
           <div
             className="aurora-orb left-[-10%] top-[-20%] size-[42rem]"
@@ -78,12 +81,15 @@ export default function RootLayout(props: LayoutProps<"/">) {
                 <Sparkles className="size-3.5" />
                 <span className="hidden sm:inline">New project</span>
               </Link>
+              <UserMenu />
             </nav>
           </div>
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 sm:py-10">
-          <QueryProvider>{props.children}</QueryProvider>
+          <AuthGate>
+            <QueryProvider>{props.children}</QueryProvider>
+          </AuthGate>
         </main>
 
         <footer className="border-t border-white/5 py-6">
@@ -91,6 +97,7 @@ export default function RootLayout(props: LayoutProps<"/">) {
             CreatorOS — six answers in, a researched, narrated, captioned video package out.
           </p>
         </footer>
+        </AuthProvider>
 
         <Toaster position="bottom-right" richColors />
       </body>

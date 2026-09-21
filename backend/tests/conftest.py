@@ -6,6 +6,10 @@ os.environ["REDIS_URL"] = "redis://localhost:6399/0"
 os.environ["MOCK_DELAY_MS"] = "0"
 os.environ["MOCK_MODE"] = "true"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
+# Tests always exercise the real auth flow (OAuth + API keys), regardless of
+# a developer's local AUTH_MODE=dev in ../.env.
+os.environ["AUTH_MODE"] = "oauth"
+
 # The bootstrap fixture creates the first key via the bootstrap rule (empty
 # table); a real BOOTSTRAP_API_KEY in .env would pre-seed the shared in-memory
 # DB at startup and break that fixture.
@@ -22,13 +26,16 @@ from fastapi.testclient import TestClient
 
 from app.db import Base, get_engine
 from app.main import app
+from app.ratelimit import limiter
 
 
 @pytest.fixture()
 def client() -> TestClient:
     Base.metadata.create_all(bind=get_engine())
+    limiter.reset()
     with TestClient(app) as test_client:
         yield test_client
+    limiter.reset()
     Base.metadata.drop_all(bind=get_engine())
 
 

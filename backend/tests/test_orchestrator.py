@@ -36,11 +36,13 @@ VALID_CONFIG = {
 }
 
 
-def _wait_for_terminal(client, run_id: str, timeout: float = 10.0) -> dict:
+def _wait_for_terminal(
+    client, run_id: str, timeout: float = 10.0, headers: dict | None = None
+) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        detail = client.get(f"/runs/{run_id}").json()
-        if detail["status"] in ("completed", "failed"):
+        detail = client.get(f"/runs/{run_id}", headers=headers or {}).json()
+        if detail.get("status") in ("completed", "failed"):
             return detail
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} did not reach a terminal state in time")
@@ -84,7 +86,7 @@ def test_validate_output_rejects_unknown_agent():
 def test_mock_pipeline_runs_end_to_end(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = _wait_for_terminal(client, run["id"])
+    detail = _wait_for_terminal(client, run["id"], headers=auth_headers)
 
     assert detail["status"] == "completed"
     agents = [result["agent"] for result in detail["results"]]
@@ -98,7 +100,7 @@ def test_mock_pipeline_runs_end_to_end(client, auth_headers):
 def test_project_and_run_links(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = client.get(f"/projects/{project['id']}").json()
+    detail = client.get(f"/projects/{project['id']}", headers=auth_headers).json()
     assert any(r["id"] == run["id"] for r in detail["runs"])
 
 
@@ -114,9 +116,9 @@ def test_project_validation(client, auth_headers):
 def test_sse_serves_terminal_run_events(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    _wait_for_terminal(client, run["id"])
+    _wait_for_terminal(client, run["id"], headers=auth_headers)
 
-    with client.stream("GET", f"/runs/{run['id']}/events") as response:
+    with client.stream("GET", f"/runs/{run['id']}/events", headers=auth_headers) as response:
         assert response.status_code == 200
         assert "text/event-stream" in response.headers["content-type"]
         body = "".join(response.iter_text())
@@ -180,7 +182,7 @@ def test_queue_resume_skips_completed_stages(client, auth_headers):
     # Simulate the queue re-invoking the pipeline after the earlier failure.
     run_pipeline(run_id, VALID_CONFIG)
 
-    detail = client.get(f"/runs/{run_id}").json()
+    detail = client.get(f"/runs/{run_id}", headers=auth_headers).json()
     assert detail["status"] == "completed"
     agents = [r["agent"] for r in detail["results"]]
     assert agents == AGENT_ORDER  # exactly one authoritative row per agent

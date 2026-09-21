@@ -298,6 +298,7 @@ class ThumbnailAgent(Agent):
         render = context.get("render") or {}
         video_url = render.get("video_url") if isinstance(render, dict) else None
 
+        width, height = settings.effective_render_dimensions
         if shutil.which("ffmpeg") is None or not video_url:
             self.report_progress(100)
             return {
@@ -306,18 +307,18 @@ class ThumbnailAgent(Agent):
                 "source": "concept",
                 "frame_time_s": None,
                 "quadrant": None,
-                "width": settings.render_width,
-                "height": settings.render_height,
+                "width": width,
+                "height": height,
             }
 
         picked = self._render_frame_thumbnail(
             video_url, out_dir, concept["title_text"], concept["colors"],
-            settings.render_width, settings.render_height,
+            width, height,
         )
         self.report_progress(100)
         if picked is None:
             # gradient fallback: still ship a thumbnail artifact
-            work = _gradient_canvas(settings.render_width, settings.render_height)
+            work = _gradient_canvas(width, height)
             work = composite_title(work, concept["title_text"], "tl", concept["colors"])
             work.save(out_dir / "thumbnail.png", "PNG")
             picked = {
@@ -332,8 +333,8 @@ class ThumbnailAgent(Agent):
             "source": picked["source"],
             "frame_time_s": picked["frame_time_s"],
             "quadrant": picked["quadrant"],
-            "width": settings.render_width,
-            "height": settings.render_height,
+            "width": width,
+            "height": height,
         }
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

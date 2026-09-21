@@ -2,6 +2,16 @@
 
 export type RunStatus = "pending" | "running" | "completed" | "failed" | "cancelled";
 
+/** The signed-in browser user (from GET /auth/me). */
+export interface User {
+  id: string;
+  email: string;
+  name: string | null;
+  avatar_url: string | null;
+  is_admin: boolean;
+}
+
+
 export type EventType =
   | "run_started"
   | "agent_started"
@@ -346,9 +356,15 @@ export interface RunManifest {
 // never carries a secret value, just whether each provider is configured.
 export interface Readiness {
   mock: boolean;
+  llm_provider?: string;
   gemini: boolean;
   gemini_model: string;
   gemini_model_strong: string;
+  openai?: boolean;
+  openai_model?: string;
+  groq?: boolean;
+  groq_model?: string;
+  llm_ready?: boolean;
   elevenlabs: boolean;
   edge_tts: boolean;
   voice_ready: boolean;
@@ -357,6 +373,9 @@ export interface Readiness {
   avatar_provider: string;
   avatar_ready: boolean;
   footage_ready: boolean;
+  video_orientation?: string;
+  bg_music_enabled?: boolean;
+  stt_provider?: string;
   youtube_upload_enabled: boolean;
   youtube_ready: boolean;
   youtube_privacy_status: string;

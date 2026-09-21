@@ -10,6 +10,7 @@ scrape_configs:
     static_configs:
       - targets: ["backend:8000"]
     metrics_path: /metrics
+    bearer_token_file: /etc/prometheus/metrics_token
 
   - job_name: creatoros-worker
     static_configs:

@@ -42,6 +42,14 @@ def readiness() -> Readiness:
     settings = get_settings()
 
     gemini = bool(settings.gemini_api_key)
+    openai = bool(settings.openai_api_key)
+    groq = bool(settings.groq_api_key)
+    active_llm = settings.active_llm_provider
+    llm_ready = (
+        (active_llm == "gemini" and gemini)
+        or (active_llm == "openai" and openai)
+        or (active_llm == "groq" and groq)
+    )
     elevenlabs = bool(settings.elevenlabs_api_key)
     pexels = bool(settings.pexels_api_key)
     avatar_ready = _avatar_ready(settings)
@@ -63,9 +71,15 @@ def readiness() -> Readiness:
 
     return Readiness(
         mock=settings.mock,
+        llm_provider=active_llm,
         gemini=gemini,
         gemini_model=settings.gemini_model,
         gemini_model_strong=settings.gemini_model_strong,
+        openai=openai,
+        openai_model=settings.openai_model,
+        groq=groq,
+        groq_model=settings.groq_model,
+        llm_ready=llm_ready,
         elevenlabs=elevenlabs,
         edge_tts=True,
         voice_ready=voice_ready,
@@ -74,6 +88,9 @@ def readiness() -> Readiness:
         avatar_provider=settings.avatar_provider,
         avatar_ready=avatar_ready,
         footage_ready=footage_ready,
+        video_orientation=settings.video_orientation,
+        bg_music_enabled=settings.bg_music_enabled,
+        stt_provider=settings.stt_provider,
         youtube_upload_enabled=settings.youtube_upload_enabled,
         youtube_ready=youtube_ready,
         youtube_privacy_status=settings.youtube_privacy_status,

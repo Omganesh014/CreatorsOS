@@ -20,6 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisco
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.api.runs import _visible_run
+from app.auth import Principal, get_principal
 from app.db import get_db, get_sessionmaker
 from app.models import AgentResult, Run
 from app.pipeline.orchestrator import TERMINAL
@@ -125,21 +127,24 @@ async def _event_flow(run_id: str) -> AsyncGenerator[dict[str, Any], None]:
             raise RuntimeError("redis unavailable")
 
         pubsub = client.pubsub()
-        await asyncio.to_thread(pubsub.subscribe, f"run:{run_id}")
-        while True:
-            # pubsub.get_message is blocking and sync; run it in a worker
-            # thread so this async handler never starves the event loop
-            # (a stale/live stream must not stall other connections).
-            message = await asyncio.to_thread(pubsub.get_message, timeout=1.0)
-            if message and message["type"] == "message":
-                event = json.loads(message["data"])
-                key = _key(event)
-                if key in seen:
-                    continue
-                seen.add(key)
-                yield event
-                if event["type"] in ("run_completed", "run_failed"):
-                    return
+        try:
+            await asyncio.to_thread(pubsub.subscribe, f"run:{run_id}")
+            while True:
+                # pubsub.get_message is blocking and sync; run it in a worker
+                # thread so this async handler never starves the event loop
+                # (a stale/live stream must not stall other connections).
+                message = await asyncio.to_thread(pubsub.get_message, timeout=1.0)
+                if message and message["type"] == "message":
+                    event = json.loads(message["data"])
+                    key = _key(event)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    yield event
+                    if event["type"] in ("run_completed", "run_failed"):
+                        return
+        finally:
+            await asyncio.to_thread(pubsub.close)
     except Exception as exc:  # noqa: BLE001
         logger.warning("redis stream unavailable for run %s (%s); polling DB", run_id, exc)
 
@@ -157,8 +162,12 @@ def _sse(payload: dict[str, Any]) -> str:
 
 
 @router.get("/runs/{run_id}/events")
-def run_events(run_id: str, db: Session = Depends(get_db)) -> StreamingResponse:
-    run = db.get(Run, run_id)
+def run_events(
+    run_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> StreamingResponse:
+    run = _visible_run(db, run_id, principal)
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
     return StreamingResponse(
@@ -173,7 +182,8 @@ async def run_events_ws(websocket: WebSocket, run_id: str) -> None:
     """WebSocket transport for the live board (replaces EventSource for the UI)."""
     await websocket.accept()
     with get_sessionmaker()() as session:
-        if session.get(Run, run_id) is None:
+        principal = get_principal(websocket, session)
+        if _visible_run(session, run_id, principal) is None:
             await websocket.close(code=4404, reason="run not found")
             return
     try:

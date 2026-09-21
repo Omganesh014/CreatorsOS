@@ -146,7 +146,7 @@ def test_full_api_run_renders_video(client, auth_headers) -> None:
         headers=auth_headers,
     ).json()
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = client.get(f"/runs/{run['id']}").json()
+    detail = client.get(f"/runs/{run['id']}", headers=auth_headers).json()
     assert detail["status"] == "completed"
 
     by_agent = {r["agent"]: r for r in detail["results"]}
@@ -174,7 +174,10 @@ def test_full_api_run_renders_video(client, auth_headers) -> None:
     assert render_result["output"]["captions"] is True
 
     media_prefix = "/media/"
-    video = client.get(render_result["artifact_url"])
+    # /media is protected — authenticated fetch (and verify the anonymous
+    # one is rejected, proving artifacts are no longer world-readable).
+    assert client.get(render_result["artifact_url"]).status_code == 401
+    video = client.get(render_result["artifact_url"], headers=auth_headers)
     assert video.status_code == 200
     assert len(video.content) > 10_000
     mp4 = Path(
@@ -185,7 +188,7 @@ def test_full_api_run_renders_video(client, auth_headers) -> None:
     # captions SRT artifact exists and is served
     srt_url = render_result["output"]["captions_url"]
     assert srt_url == f"/media/runs/{run['id']}/render/captions.srt"
-    srt = client.get(srt_url)
+    srt = client.get(srt_url, headers=auth_headers)
     assert srt.status_code == 200
     assert b"-->" in srt.content and len(srt.content) > 100
     assert (mp4.parent / "captions.srt").exists()
@@ -193,7 +196,7 @@ def test_full_api_run_renders_video(client, auth_headers) -> None:
     # thumbnail: artifact exists with expected dimensions
     thumb = by_agent["thumbnail"]["output"]
     assert thumb["image_url"] == f"/media/runs/{run['id']}/thumbnail/thumbnail.png"
-    thumb_resp = client.get(thumb["image_url"])
+    thumb_resp = client.get(thumb["image_url"], headers=auth_headers)
     assert thumb_resp.status_code == 200
     with Image.open(
         Path(thumb["image_url"].replace(media_prefix, f"{get_settings().media_dir}/", 1))
@@ -203,7 +206,7 @@ def test_full_api_run_renders_video(client, auth_headers) -> None:
 
     # manifest: written for the run, exposes the honest provider map
     assert detail["manifest_url"] == f"/media/runs/{run['id']}/manifest.json"
-    manifest = client.get(f"/runs/{run['id']}/manifest").json()
+    manifest = client.get(f"/runs/{run['id']}/manifest", headers=auth_headers).json()
     # Mock mode still uses the keyless Edge TTS provider when it is reachable;
     # synthetic audio is its intended offline fallback.
     assert manifest["providers"]["tts"] in ("edge-tts", "synthetic")

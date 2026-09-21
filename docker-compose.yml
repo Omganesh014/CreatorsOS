@@ -51,9 +51,14 @@ services:
       dockerfile: docker/backend.Dockerfile
     command: ["python", "-m", "worker"]
     healthcheck:
-      # The worker serves no HTTP; the image's uvicorn healthcheck
-      # would otherwise report it unhealthy forever.
-      disable: true
+      # The worker serves no HTTP; it proves liveness via its ARQ heartbeat
+      # key in Redis (written every heartbeat with a short TTL, so a wedged
+      # or crashed worker stops reporting healthy within about a minute).
+      test: ["CMD", "python", "-c", "import os, sys, redis; sys.exit(0 if redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=3).exists('arq:health') else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     ports:
       # Prometheus metrics server (METRICS_PORT default 8001); also
       # reachable from the host as http://localhost:8001/metrics.

@@ -120,6 +120,37 @@ def test_run_pipeline_job_dead_letters_fatal(
     assert record["job_try"] == 1
 
 
+def test_run_pipeline_job_dead_letters_async_redis(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeAsyncRedis:
+        def __init__(self) -> None:
+            self.data: dict = {}
+
+        async def lpush(self, key: str, value: str) -> int:
+            self.data.setdefault(key, []).insert(0, value)
+            return 1
+
+        async def expire(self, key: str, ttl: int) -> int:
+            return 1
+
+    def boom(*args, **kwargs):
+        raise ValueError("coroutine test error")
+
+    monkeypatch.setattr(worker, "run_pipeline", boom)
+    redis = FakeAsyncRedis()
+
+    with pytest.raises(ValueError):
+        asyncio.run(worker.run_pipeline_job(_ctx(redis), RUN_ID, CONFIG))
+
+    entries = redis.data.get(worker.DEAD_LETTER_KEY, [])
+    assert len(entries) == 1
+    record = json.loads(entries[0])
+    assert record["run_id"] == RUN_ID
+    assert record["error"] == "coroutine test error"
+
+
+
 def test_run_pipeline_job_returns_ok_on_success(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -193,5 +224,8 @@ def test_worker_health_degrades_without_redis(
     assert WorkerHealth(**response.json()).alive is False
 
 
-def test_worker_health_requires_auth(client) -> None:
+def test_worker_health_requires_auth(client, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "auth_mode", "oauth")
     assert client.get("/system/worker").status_code == 401

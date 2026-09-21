@@ -33,9 +33,15 @@ class Readiness(BaseModel):
     # Mode
     mock: bool
     # LLM (script/research/SEO/quality)
+    llm_provider: str = "gemini"
     gemini: bool
     gemini_model: str
     gemini_model_strong: str
+    openai: bool = False
+    openai_model: str = "gpt-4o"
+    groq: bool = False
+    groq_model: str = "llama-3.3-70b-versatile"
+    llm_ready: bool = False
     # Narration chain: ElevenLabs -> edge-tts (free) -> synthetic
     elevenlabs: bool
     edge_tts: bool = True
@@ -46,6 +52,10 @@ class Readiness(BaseModel):
     avatar_provider: str
     avatar_ready: bool
     footage_ready: bool
+    # Media enhancements
+    video_orientation: str = "landscape"
+    bg_music_enabled: bool = False
+    stt_provider: str = "none"
     # Publish
     youtube_upload_enabled: bool
     youtube_ready: bool
@@ -79,6 +89,25 @@ class ProjectCreate(BaseModel):
     audience: str = Field(min_length=1, max_length=100)
     language: str = Field(min_length=2, max_length=40)
     upload_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class UserOut(BaseModel):
+    """Public shape of a signed-in browser user (never secrets)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: str
+    name: str | None = None
+    avatar_url: str | None = None
+    is_admin: bool
+
+
+class MediaTokenOut(BaseModel):
+    """Short-lived signed token granting read access to /media artifacts."""
+
+    token: str
+    expires_at: datetime
 
 
 class ProjectOut(BaseModel):

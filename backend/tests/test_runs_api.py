@@ -18,11 +18,13 @@ VALID_CONFIG = {
 }
 
 
-def _wait_for_terminal(client, run_id: str, timeout: float = 10.0) -> dict:
+def _wait_for_terminal(
+    client, run_id: str, timeout: float = 10.0, headers: dict | None = None
+) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        detail = client.get(f"/runs/{run_id}").json()
-        if detail["status"] in ("completed", "failed", "cancelled"):
+        detail = client.get(f"/runs/{run_id}", headers=headers or {}).json()
+        if detail.get("status") in ("completed", "failed", "cancelled"):
             return detail
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} did not reach a terminal state in time")
@@ -60,13 +62,13 @@ def test_idempotency_key_returns_same_run(client, auth_headers):
 def test_rerun_creates_child_version(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    _wait_for_terminal(client, run["id"])
+    _wait_for_terminal(client, run["id"], headers=auth_headers)
 
     child = client.post(f"/runs/{run['id']}/rerun", headers=auth_headers).json()
     assert child["parent_run_id"] == run["id"]
     assert child["version"] == run["version"] + 1
-    _wait_for_terminal(client, child["id"])
-    detail = client.get(f"/runs/{child['id']}").json()
+    _wait_for_terminal(client, child["id"], headers=auth_headers)
+    detail = client.get(f"/runs/{child['id']}", headers=auth_headers).json()
     assert detail["status"] == "completed"
     assert len(detail["results"]) == len(AGENT_ORDER)
 
@@ -110,7 +112,7 @@ def test_retry_agent_resumes_from_failed_agent(client, auth_headers):
     assert retried.status_code == 200, retried.text
     assert retried.json()["status"] == "pending"
 
-    detail = _wait_for_terminal(client, run_id)
+    detail = _wait_for_terminal(client, run_id, headers=auth_headers)
     assert detail["status"] == "completed"
     agents = [r["agent"] for r in detail["results"]]
     assert agents == AGENT_ORDER
@@ -121,7 +123,7 @@ def test_retry_agent_resumes_from_failed_agent(client, auth_headers):
 def test_retry_unknown_agent_rejected(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    _wait_for_terminal(client, run["id"])
+    _wait_for_terminal(client, run["id"], headers=auth_headers)
     response = client.post(
         f"/runs/{run['id']}/agents/doesnotexist/retry", headers=auth_headers
     )
@@ -131,7 +133,7 @@ def test_retry_unknown_agent_rejected(client, auth_headers):
 def test_retry_completed_run_regenerates_the_requested_stage(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    _wait_for_terminal(client, run["id"])
+    _wait_for_terminal(client, run["id"], headers=auth_headers)
     response = client.post(f"/runs/{run['id']}/agents/trend/retry", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["status"] in ("pending", "running", "completed")
@@ -169,7 +171,7 @@ def test_cancel_pending_run_persists(client, auth_headers):
     assert client.post(f"/runs/{run_id}/cancel", headers=auth_headers).status_code == 200
 
     # Fresh HTTP read hits the DB via a new session.
-    assert client.get(f"/runs/{run_id}").json()["status"] == "cancelled"
+    assert client.get(f"/runs/{run_id}", headers=auth_headers).json()["status"] == "cancelled"
     # And the persisted row itself is cancelled (what the worker sees).
     with get_sessionmaker()() as db:
         assert db.get(Run, run_id).status == "cancelled"

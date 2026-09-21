@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api.projects import _to_config
+from app.auth import Principal, can_view_project, get_principal, require_principal
 from app.config import get_settings
 from app.db import get_db
 from app.models import AgentResult, Project, Run
@@ -16,9 +17,19 @@ from app.pipeline.queue import enqueue_run
 from app.pipeline.registry import AGENT_ORDER
 from app.ratelimit import limiter
 from app.schemas import AgentResultOut, RunDetail, RunOut, UploadRecordOut
-from app.security import require_api_key
 
 router = APIRouter(prefix="/runs", tags=["runs"])
+
+
+def _visible_run(db: Session, run_id: str, principal: Principal) -> Run | None:
+    """Fetch a run whose project this principal may see (ownership-scoped)."""
+    run = db.get(Run, run_id)
+    if run is None:
+        return None
+    project = db.get(Project, run.project_id)
+    if project is None or not can_view_project(project, principal):
+        return None
+    return run
 
 
 async def _dispatch(run_id: str, config: dict, background_tasks: BackgroundTasks) -> None:
@@ -28,8 +39,12 @@ async def _dispatch(run_id: str, config: dict, background_tasks: BackgroundTasks
 
 
 @router.get("/{run_id}", response_model=RunDetail)
-def get_run(run_id: str, db: Session = Depends(get_db)) -> RunDetail:
-    run = db.get(Run, run_id)
+def get_run(
+    run_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> RunDetail:
+    run = _visible_run(db, run_id, principal)
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
     rows = (
@@ -61,11 +76,17 @@ def get_run(run_id: str, db: Session = Depends(get_db)) -> RunDetail:
 
 
 @router.get("/{run_id}/manifest")
-def get_manifest(run_id: str) -> dict:
+def get_manifest(
+    run_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> dict:
     """The run's honest bill of materials (providers, mode, specs, cost).
 
     Reads ``<media_dir>/runs/<run_id>/manifest.json``, written when the run
     completes; 404 before that (or when the write failed)."""
+    if _visible_run(db, run_id, principal) is None:
+        raise HTTPException(status_code=404, detail="run not found")
     path = manifest_path(run_id)
     if not path.exists():
         raise HTTPException(status_code=404, detail="manifest not ready")
@@ -76,14 +97,18 @@ def get_manifest(run_id: str) -> dict:
 
 
 @router.get("/{run_id}/upload", response_model=UploadRecordOut)
-def get_upload(run_id: str, db: Session = Depends(get_db)) -> UploadRecordOut:
+def get_upload(
+    run_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> UploadRecordOut:
     """Durable publish state for this run — survives crashes and stage re-runs.
 
     Read this (not the upload AgentResult) to answer "is my video live?". 404
     means no upload has ever been attempted for this run; a ``published`` record
     means the video exists on YouTube and no retry can create a second copy.
     """
-    if db.get(Run, run_id) is None:
+    if _visible_run(db, run_id, principal) is None:
         raise HTTPException(status_code=404, detail="run not found")
     record = uploads.get_for_run(run_id, db=db)
     if record is None:
@@ -114,10 +139,10 @@ async def rerun_run(
     run_id: str,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _key: object = Depends(require_api_key),
+    principal: Principal = Depends(require_principal),
 ) -> Run:
     """Create a new version of a run (child run) and enqueue it."""
-    parent = db.get(Run, run_id)
+    parent = _visible_run(db, run_id, principal)
     if parent is None:
         raise HTTPException(status_code=404, detail="run not found")
     project = db.get(Project, parent.project_id)
@@ -145,7 +170,7 @@ async def retry_agent(
     agent: str,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _key: object = Depends(require_api_key),
+    principal: Principal = Depends(require_principal),
 ) -> Run:
     """Regenerate one stage in place: drop its result and everything after,
     then resume the run from that agent.
@@ -168,7 +193,7 @@ async def retry_agent(
     and therefore a legitimately new publish. That is intentional (it is an
     edit, not a retry) but it does not retract the previous video — check
     ``GET /runs/{run_id}/upload`` first if that matters."""
-    run = db.get(Run, run_id)
+    run = _visible_run(db, run_id, principal)
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
     if agent not in AGENT_ORDER:
@@ -198,10 +223,10 @@ def cancel_run(
     request: Request,
     run_id: str,
     db: Session = Depends(get_db),
-    _key: object = Depends(require_api_key),
+    principal: Principal = Depends(require_principal),
 ) -> Run:
     """Request cancellation: the orchestrator stops between agents."""
-    run = db.get(Run, run_id)
+    run = _visible_run(db, run_id, principal)
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
     if run.status in TERMINAL:

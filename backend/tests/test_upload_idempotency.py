@@ -560,14 +560,18 @@ def test_published_and_short_circuited_outputs_are_identical(agent, video: Path)
 
 
 # --------------------------------------------------------------- the API path
-def test_upload_endpoint_reports_durable_state(client: TestClient, run_id: str, video: Path):
-    assert client.get(f"/runs/{run_id}/upload").status_code == 404
-    assert client.get("/runs/does-not-exist/upload").status_code == 404
+def test_upload_endpoint_reports_durable_state(
+    client: TestClient, run_id: str, video: Path, auth_headers: dict[str, str]
+):
+    assert (
+        client.get(f"/runs/{run_id}/upload", headers=auth_headers).status_code == 404
+    )
+    assert client.get("/runs/does-not-exist/upload", headers=auth_headers).status_code == 404
 
     key = uploads.compute_idempotency_key(run_id, video)
     uploads.claim(run_id, key, video_path=video, video_bytes=VIDEO_BYTES)
 
-    body = client.get(f"/runs/{run_id}/upload").json()
+    body = client.get(f"/runs/{run_id}/upload", headers=auth_headers).json()
     assert body["status"] == "uploading"
     assert body["published"] is False
     assert body["video_bytes"] == VIDEO_BYTES
@@ -580,7 +584,7 @@ def test_upload_endpoint_reports_durable_state(client: TestClient, run_id: str, 
         privacy_status="private",
     )
 
-    body = client.get(f"/runs/{run_id}/upload").json()
+    body = client.get(f"/runs/{run_id}/upload", headers=auth_headers).json()
     assert body["published"] is True
     assert body["status"] == "uploaded"
     assert body["video_id"] == "VID1"

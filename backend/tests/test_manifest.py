@@ -110,11 +110,13 @@ def _settings(tmp_path):
     return Settings(media_dir=str(tmp_path))
 
 
-def _wait_for_terminal(client, run_id: str, timeout: float = 15.0) -> dict:
+def _wait_for_terminal(
+    client, run_id: str, timeout: float = 15.0, headers: dict | None = None
+) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        detail = client.get(f"/runs/{run_id}").json()
-        if detail["status"] in ("completed", "failed", "cancelled"):
+        detail = client.get(f"/runs/{run_id}", headers=headers or {}).json()
+        if detail.get("status") in ("completed", "failed", "cancelled"):
             return detail
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} did not reach a terminal state in time")
@@ -124,15 +126,17 @@ def test_manifest_endpoint_and_run_detail(client, auth_headers) -> None:
     """Completed run: manifest served, RunDetail.manifest_url wired."""
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    _wait_for_terminal(client, run["id"])
+    _wait_for_terminal(client, run["id"], headers=auth_headers)
 
-    detail = client.get(f"/runs/{run['id']}").json()
+    detail = client.get(f"/runs/{run['id']}", headers=auth_headers).json()
     assert detail["status"] == "completed"
     assert detail["manifest_url"] == f"/media/runs/{run['id']}/manifest.json"
-    media = client.get(detail["manifest_url"])
+    # /media is protected: anonymous reads are rejected, authenticated ones pass.
+    assert client.get(detail["manifest_url"]).status_code == 401
+    media = client.get(detail["manifest_url"], headers=auth_headers)
     assert media.status_code == 200
 
-    manifest = client.get(f"/runs/{run['id']}/manifest").json()
+    manifest = client.get(f"/runs/{run['id']}/manifest", headers=auth_headers).json()
     assert manifest["schema_version"] == 1
     assert manifest["run_id"] == run["id"]
     assert set(manifest["providers"]) == {

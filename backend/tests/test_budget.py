@@ -5,11 +5,11 @@ import time
 from conftest import make_project
 
 
-def _wait_for_terminal(client, run_id: str) -> dict:
+def _wait_for_terminal(client, run_id: str, headers: dict | None = None) -> dict:
     start = time.monotonic()
     while time.monotonic() - start < 10:
-        detail = client.get(f"/runs/{run_id}").json()
-        if detail["status"] in ("completed", "failed", "cancelled"):
+        detail = client.get(f"/runs/{run_id}", headers=headers or {}).json()
+        if detail.get("status") in ("completed", "failed", "cancelled"):
             return detail
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} did not reach a terminal state in time")
@@ -24,7 +24,7 @@ def test_run_exceeding_budget_fails(client, auth_headers, monkeypatch):
 
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = _wait_for_terminal(client, run["id"])
+    detail = _wait_for_terminal(client, run["id"], auth_headers)
 
     assert detail["status"] == "failed"
     assert "cost budget exceeded" in detail["error"]
@@ -43,6 +43,6 @@ def test_run_within_budget_completes(client, auth_headers, monkeypatch):
 
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = _wait_for_terminal(client, run["id"])
+    detail = _wait_for_terminal(client, run["id"], auth_headers)
 
     assert detail["status"] == "completed"

@@ -15,6 +15,7 @@ Durability guarantees:
 """
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -58,7 +59,7 @@ def is_transient(exc: BaseException) -> bool:
     return isinstance(exc, OSError) and not isinstance(exc, BlockingIOError)
 
 
-def _write_dead_letter(
+async def _write_dead_letter(
     ctx: Mapping[str, Any],
     run_id: str,
     exc: BaseException,
@@ -78,8 +79,12 @@ def _write_dead_letter(
         "at": datetime.now(UTC).isoformat(),
     }
     try:
-        redis.lpush(DEAD_LETTER_KEY, json.dumps(record, default=str))
-        redis.expire(DEAD_LETTER_KEY, DEAD_LETTER_TTL_S)
+        res = redis.lpush(DEAD_LETTER_KEY, json.dumps(record, default=str))
+        if inspect.isawaitable(res):
+            await res
+        exp = redis.expire(DEAD_LETTER_KEY, DEAD_LETTER_TTL_S)
+        if inspect.isawaitable(exp):
+            await exp
     except Exception as dl_exc:  # noqa: BLE001 - dead-letter must never mask the error
         logger.warning("failed to write dead-letter for run %s: %s", run_id, dl_exc)
 
@@ -110,7 +115,7 @@ async def run_pipeline_job(
             "run %s failed permanently on attempt %d (%s: %s)",
             run_id, job_try, type(exc).__name__, exc,
         )
-        _write_dead_letter(ctx, run_id, exc, job_try=job_try)
+        await _write_dead_letter(ctx, run_id, exc, job_try=job_try)
         raise
     finally:
         span.end()

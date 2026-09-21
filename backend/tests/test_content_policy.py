@@ -26,11 +26,13 @@ DISAPPROVING = {
 }
 
 
-def _wait_for_terminal(client, run_id: str, timeout: float = 10.0) -> dict:
+def _wait_for_terminal(
+    client, run_id: str, timeout: float = 10.0, headers: dict | None = None
+) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        detail = client.get(f"/runs/{run_id}").json()
-        if detail["status"] in ("completed", "failed", "cancelled"):
+        detail = client.get(f"/runs/{run_id}", headers=headers or {}).json()
+        if detail.get("status") in ("completed", "failed", "cancelled"):
             return detail
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} did not reach a terminal state in time")
@@ -43,7 +45,7 @@ def test_content_policy_blocks_upload(client, auth_headers, monkeypatch):
 
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = _wait_for_terminal(client, run["id"])
+    detail = _wait_for_terminal(client, run["id"], headers=auth_headers)
 
     assert detail["status"] == "failed"
     assert "quality" in detail["error"]

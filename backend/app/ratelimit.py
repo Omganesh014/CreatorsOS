@@ -114,6 +114,7 @@ def _rate_limit_key(request: Request) -> str:
 _settings = get_settings()
 limiter = Limiter(
     key_func=_rate_limit_key,
+    enabled=_settings.rate_limit_enabled,
     storage_uri=_settings.redis_url,
     storage_options={
         "socket_connect_timeout": REDIS_STORAGE_TIMEOUT_S,

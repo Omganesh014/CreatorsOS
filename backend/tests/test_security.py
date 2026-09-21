@@ -69,7 +69,10 @@ def test_mutations_require_valid_key(client, auth_headers):
     ).status_code == 201
 
 
-def test_reads_stay_open_without_key(client, auth_headers):
+def test_reads_stay_open_without_key(client, auth_headers, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "auth_mode", "dev")
     make_project(client, auth_headers)
     assert client.get("/projects").status_code == 200
     assert client.get("/projects").json()["total"] == 1

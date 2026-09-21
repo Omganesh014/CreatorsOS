@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReadinessPanel } from "@/components/readiness-panel";
+import { useAuth } from "@/lib/auth";
 
 import {
   createApiKey,
@@ -36,6 +37,7 @@ export default function SettingsPage() {
   const [savedKey, setSavedKey] = useState("");
   const [busy, setBusy] = useState(false);
   const stored = useSyncExternalStore(subscribeApiKey, getApiKey, () => null);
+  const { user: signedInUser, signIn } = useAuth();
 
   const loadKeys = async () => {
     try {
@@ -114,6 +116,49 @@ export default function SettingsPage() {
       </div>
 
       <ReadinessPanel />
+
+      <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
+        <CardHeader>
+          <CardTitle>Account</CardTitle>
+          <CardDescription>
+            {signedInUser
+              ? "You are signed in with a secure browser session — projects you create belong to your account."
+              : "Not signed in. Sign in to own your projects; API keys remain available for automations."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {signedInUser ? (
+            <div className="flex items-center gap-3">
+              {signedInUser.avatar_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={signedInUser.avatar_url}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="size-9 rounded-full ring-1 ring-white/20"
+                />
+              )}
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">{signedInUser.name ?? signedInUser.email}</p>
+                <p className="text-xs text-muted-foreground">{signedInUser.email}</p>
+              </div>
+              {signedInUser.is_admin && (
+                <Badge className="ml-auto bg-emerald-400/15 text-emerald-300 hover:bg-emerald-400/25">
+                  admin
+                </Badge>
+              )}
+            </div>
+          ) : (
+            <Button
+              onClick={() => signIn("/settings")}
+              variant="secondary"
+              className="border-white/10 bg-white/5 hover:bg-white/10"
+            >
+              Sign in with Google
+            </Button>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="rounded-2xl border-white/10 bg-card/60 backdrop-blur">
         <CardHeader>

@@ -163,6 +163,7 @@ def run_pipeline(
     run_span = start_span("run_pipeline", run_id=run_id, resume_from=resume_from)
     db = get_sessionmaker()()
     executor: ThreadPoolExecutor | None = None
+    run: Run | None = None
     try:
         run = db.get(Run, run_id)
         if run is None:
@@ -178,8 +179,18 @@ def run_pipeline(
             .all()
         )
 
-        # Circuit breaker: this run already burned N failed attempts.
-        consecutive_failures = sum(1 for r in results if r.status == "failed")
+        # Circuit breaker: count *unresolved* failures — an agent's most
+        # recent attempt is still "failed" (no later success). A transient
+        # failure that was retried successfully does not count, while a
+        # stage that keeps failing accumulates across queue retries and
+        # eventually trips the breaker. (Counting every historical failed
+        # row instead would stop healthy runs after a few recovered blips.)
+        latest_status_by_agent: dict[str, str] = {}
+        for r in results:  # ordered by created_at asc, so later rows win
+            latest_status_by_agent[r.agent] = r.status
+        consecutive_failures = sum(
+            1 for status in latest_status_by_agent.values() if status == "failed"
+        )
         if consecutive_failures >= settings.circuit_breaker_threshold:
             run.status = "failed"
             run.error = (
@@ -238,11 +249,14 @@ def run_pipeline(
         if not settings.mock:
             from app.pipeline.llm import LLM
 
-            llm = LLM(
-                settings.gemini_api_key,
-                settings.gemini_model,
-                strong_model=settings.gemini_model_strong,
-            )
+            if hasattr(LLM, "create_from_settings"):
+                llm = LLM.create_from_settings(settings)
+            else:
+                llm = LLM(
+                    settings.gemini_api_key,
+                    settings.gemini_model,
+                    strong_model=settings.gemini_model_strong,
+                )
 
         executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent")
         for name in AGENT_ORDER[start_index:]:
@@ -470,8 +484,10 @@ def run_pipeline(
     except RunPipelineError:
         span_error(run_span, sys.exc_info()[1] or RuntimeError("run failed"))
         raise
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         logger.exception("unexpected pipeline failure for run %s", run_id)
+        span_error(run_span, exc)
+        raise RunPipelineError(str(exc)) from exc
     finally:
         if run is not None and run.status in ("completed", "failed", "cancelled"):
             RUNS.labels(status=run.status).inc()

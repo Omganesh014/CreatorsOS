@@ -30,14 +30,25 @@ def _media_path(url: str) -> Path:
     return (root / rel).resolve()
 
 
-def _subtitles_arg() -> str:
-    """Bare SRT filename for the `subtitles` filter.
+def _subtitles_arg(settings: Any | None = None) -> str:
+    """Bare SRT filename for the `subtitles` filter with optional custom styling.
 
     The burn pass runs with ``cwd`` = the artifact dir, so Windows drive
     letters never reach ffmpeg's filter-arg parser (which mangles even
     escaped/quoted drive-colon paths).
     """
-    return "subtitles=captions.srt"
+    if settings is None:
+        return "subtitles=captions.srt"
+    size = getattr(settings, "caption_font_size", 24)
+    color = getattr(settings, "caption_font_color", "&H00FFFFFF")
+    outline = getattr(settings, "caption_outline_color", "&H00000000")
+    width = getattr(settings, "caption_outline_width", 2)
+    align = getattr(settings, "caption_alignment", 2)
+    style = (
+        f"FontSize={size},PrimaryColour={color},"
+        f"OutlineColour={outline},Outline={width},Alignment={align}"
+    )
+    return f"subtitles=captions.srt:force_style='{style}'"
 
 
 class RenderAgent(Agent):
@@ -48,7 +59,7 @@ class RenderAgent(Agent):
 
     def _scene_video(self, clip: dict[str, Any], out_dir: Path, width: int, height: int) -> Path:
         """Trim/download a scene's source into a standalone MP4 of its duration."""
-        duration = max(1, int(clip["duration_s"]))
+        duration = max(1.0, round(float(clip["duration_s"]), 3))
         out = out_dir / f"scene_{clip['index']:02d}.mp4"
         src_path = _media_path(clip["url"])
         if not src_path.exists():
@@ -76,8 +87,15 @@ class RenderAgent(Agent):
             )
         return out
 
-    def _assemble(self, segments: list[Path], audio: Path | None, srt: Path | None,
-                  out_path: Path) -> None:
+    def _assemble(
+        self,
+        segments: list[Path],
+        audio: Path | None,
+        srt: Path | None,
+        out_path: Path,
+        bg_music: Path | None = None,
+        settings: Any | None = None,
+    ) -> None:
         list_file = out_path.parent / "concat.txt"
         list_file.write_text(
             "".join(f"file '{p.as_posix()}'\n" for p in segments), encoding="utf-8"
@@ -88,16 +106,46 @@ class RenderAgent(Agent):
         )
 
         args: list[str] = ["-i", str(assembly)]
-        if audio is not None and audio.exists():
-            args += ["-i", str(audio)]
-        if srt is not None:
-            args += ["-vf", _subtitles_arg()]
-        args += [
-            "-c:v", "libx264", "-preset", "veryfast",
-            "-crf", "23", "-pix_fmt", "yuv420p",
-        ]
-        if audio is not None and audio.exists():
-            args += ["-c:a", "aac", "-b:a", "128k", "-shortest"]
+        has_narration = audio is not None and audio.exists()
+        has_bg_music = bg_music is not None and bg_music.exists()
+        bg_vol = getattr(settings, "bg_music_volume", 0.12) if settings else 0.12
+
+        if has_narration and has_bg_music:
+            args += ["-i", str(audio), "-i", str(bg_music)]
+            if srt is not None:
+                v_filter = f"[0:v]{_subtitles_arg(settings)}[vout];"
+                map_v = "[vout]"
+            else:
+                v_filter = ""
+                map_v = "0:v"
+            filter_complex = (
+                f"{v_filter}"
+                f"[1:a]volume=1.0[narration];"
+                f"[2:a]aloop=loop=-1:size=2e+09,volume={bg_vol}[music];"
+                f"[narration][music]amix=inputs=2:duration=first:dropout_transition=2[aout]"
+            )
+            args += [
+                "-filter_complex", filter_complex,
+                "-map", map_v,
+                "-map", "[aout]",
+                "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "23", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k", "-shortest",
+            ]
+        else:
+            if has_narration:
+                args += ["-i", str(audio)]
+            elif has_bg_music:
+                args += ["-i", str(bg_music)]
+            if srt is not None:
+                args += ["-vf", _subtitles_arg(settings)]
+            args += [
+                "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "23", "-pix_fmt", "yuv420p",
+            ]
+            if has_narration or has_bg_music:
+                args += ["-c:a", "aac", "-b:a", "128k", "-shortest"]
+
         args.append("video.mp4")
         # Run inside the artifact dir: `subtitles=captions.srt` and the
         # output filename stay relative, dodging drive-colon filter-arg bugs.
@@ -106,6 +154,7 @@ class RenderAgent(Agent):
     def run(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         require_ffmpeg()
         settings = get_settings()
+        width, height = settings.effective_render_dimensions
         out_dir = artifact_dir(self.run_id, self.name)
         tts = context["tts"]
         footage = context["footage"]
@@ -118,7 +167,7 @@ class RenderAgent(Agent):
         clips = footage["clips"]
         for i, clip in enumerate(clips):
             scene_files.append(
-                self._scene_video(clip, out_dir, settings.render_width, settings.render_height)
+                self._scene_video(clip, out_dir, width, height)
             )
             self.report_progress(15 + round((i + 1) / len(clips) * 55))
 
@@ -127,14 +176,31 @@ class RenderAgent(Agent):
             logger.warning("render: audio track missing, assembling without narration")
             audio_path = None
 
+        bg_music_path = None
+        if settings.bg_music_enabled:
+            from app.pipeline.rendering import generate_ambient_music
+            if settings.bg_music_path and Path(settings.bg_music_path).exists():
+                bg_music_path = Path(settings.bg_music_path)
+            else:
+                music_file = out_dir / "bg_music.wav"
+                duration = float(tts.get("duration_s") or 10.0)
+                generate_ambient_music(duration, music_file)
+                bg_music_path = music_file
+
         final = out_dir / "video.mp4"
         try:
-            self._assemble(scene_files, audio_path, srt_path, final)
+            self._assemble(
+                scene_files, audio_path, srt_path, final,
+                bg_music=bg_music_path, settings=settings,
+            )
             captions = True
         except RenderError:
             logger.exception("render: caption burn failed; retrying without subtitles")
             scene_files = [p for p in (out_dir.glob("scene_*.mp4"))]
-            self._assemble(sorted(scene_files), audio_path, None, final)
+            self._assemble(
+                sorted(scene_files), audio_path, None, final,
+                bg_music=None, settings=settings,
+            )
             captions = False
         self.report_progress(95)
 
@@ -145,8 +211,8 @@ class RenderAgent(Agent):
         return {
             "video_url": f"/media/runs/{self.run_id}/render/video.mp4",
             "duration_s": round(duration, 2),
-            "width": settings.render_width,
-            "height": settings.render_height,
+            "width": width,
+            "height": height,
             "captions": captions,
             "fps": 24,
             "captions_url": f"/media/runs/{self.run_id}/render/captions.srt",

@@ -325,11 +325,13 @@ def test_model_routing_resolves_tiers():
     assert LLM(api_key="k", model="m").model_for("strong") == "m"
 
 
-def _wait_for_terminal(client, run_id: str, timeout: float = 10.0) -> dict:
+def _wait_for_terminal(
+    client, run_id: str, timeout: float = 10.0, headers: dict | None = None
+) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        detail = client.get(f"/runs/{run_id}").json()
-        if detail["status"] in ("completed", "failed", "cancelled"):
+        detail = client.get(f"/runs/{run_id}", headers=headers or {}).json()
+        if detail.get("status") in ("completed", "failed", "cancelled"):
             return detail
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} did not reach a terminal state in time")
@@ -338,7 +340,7 @@ def _wait_for_terminal(client, run_id: str, timeout: float = 10.0) -> dict:
 def test_run_records_prompt_version_per_agent(client, auth_headers):
     project = make_project(client, auth_headers)
     run = client.post(f"/projects/{project['id']}/runs", headers=auth_headers).json()
-    detail = _wait_for_terminal(client, run["id"])
+    detail = _wait_for_terminal(client, run["id"], headers=auth_headers)
 
     assert detail["status"] == "completed"
     by_agent = {r["agent"]: r for r in detail["results"]}

@@ -292,3 +292,31 @@ def build_srt(segments: list[dict[str, Any]], out_path: Path) -> None:
         lines.append(text.translate(SRT_ESCAPES).translate(SRT_NEWLINES))
         lines.append("")
     out_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+# ----------------------------------------------------------- background music
+def generate_ambient_music(duration_s: float, out_path: Path) -> Path:
+    """Generate a gentle ambient chord progression WAV for background music.
+
+    Pure stdlib, zero external network calls.
+    """
+    total_samples = int(max(2.0, duration_s) * WAV_RATE)
+    # Soft harmonic progression
+    freqs = [174.61, 220.00, 261.63, 329.63]
+    with wave.open(str(out_path), "wb") as wav:
+        wav.setnchannels(WAV_CHANNELS)
+        wav.setsampwidth(WAV_WIDTH)
+        wav.setframerate(WAV_RATE)
+        chunk = bytearray()
+        for i in range(total_samples):
+            t = i / WAV_RATE
+            val = sum(math.sin(2 * math.pi * f * t) for f in freqs) / len(freqs)
+            sample = int(0.18 * 32767 * val)
+            chunk += sample.to_bytes(WAV_WIDTH, "little", signed=True)
+            if len(chunk) >= 8192:
+                wav.writeframes(bytes(chunk))
+                chunk.clear()
+        if chunk:
+            wav.writeframes(bytes(chunk))
+    return out_path
+

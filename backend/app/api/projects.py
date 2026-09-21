@@ -4,6 +4,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.auth import (
+    Principal,
+    can_view_project,
+    get_principal,
+    require_principal,
+    scope_project_query,
+)
 from app.config import get_settings
 from app.db import get_db
 from app.models import AgentResult, Project, Run
@@ -18,11 +25,22 @@ from app.schemas import (
     ProjectStats,
     RunOut,
 )
-from app.security import require_api_key
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 MAX_PAGE_SIZE = 100
+
+
+def _visible_project(db: Session, project_id: str, principal: Principal) -> Project | None:
+    """Fetch a live project this principal may see (ownership-scoped)."""
+    project = (
+        db.query(Project)
+        .filter(Project.id == project_id, Project.deleted_at.is_(None))
+        .first()
+    )
+    if project is None or not can_view_project(project, principal):
+        return None
+    return project
 
 
 def _to_config(project: Project) -> dict:
@@ -51,9 +69,12 @@ def create_project(
     request: Request,
     payload: ProjectCreate,
     db: Session = Depends(get_db),
-    _key: object = Depends(require_api_key),
+    principal: Principal = Depends(require_principal),
 ) -> Project:
     project = Project(**payload.model_dump())
+    # Browser users own what they create; operator API keys create shared
+    # (owner-less) projects visible to every identity.
+    project.owner_id = principal.user_id
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -63,10 +84,13 @@ def create_project(
 @router.get("", response_model=Paginated[ProjectOut])
 def list_projects(
     db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
     limit: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE),
     offset: int = Query(default=0, ge=0),
 ) -> Paginated[ProjectOut]:
-    base = db.query(Project).filter(Project.deleted_at.is_(None))
+    base = scope_project_query(
+        db.query(Project).filter(Project.deleted_at.is_(None)), principal
+    )
     total = base.count()
     projects = (
         base.order_by(Project.created_at.desc()).limit(limit).offset(offset).all()
@@ -77,12 +101,12 @@ def list_projects(
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)
-def get_project(project_id: str, db: Session = Depends(get_db)) -> Project:
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.deleted_at.is_(None))
-        .first()
-    )
+def get_project(
+    project_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> Project:
+    project = _visible_project(db, project_id, principal)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
     return project
@@ -91,15 +115,11 @@ def get_project(project_id: str, db: Session = Depends(get_db)) -> Project:
 @router.get("/{project_id}/runs", response_model=Paginated[RunOut])
 def list_project_runs(    project_id: str,
     db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
     limit: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE),
     offset: int = Query(default=0, ge=0),
 ) -> Paginated[RunOut]:
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.deleted_at.is_(None))
-        .first()
-    )
-    if project is None:
+    if _visible_project(db, project_id, principal) is None:
         raise HTTPException(status_code=404, detail="project not found")
     base = db.query(Run).filter(Run.project_id == project_id)
     total = base.count()
@@ -108,14 +128,13 @@ def list_project_runs(    project_id: str,
 
 
 @router.get("/{project_id}/stats", response_model=ProjectStats)
-def project_stats(project_id: str, db: Session = Depends(get_db)) -> ProjectStats:
+def project_stats(
+    project_id: str,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(get_principal),
+) -> ProjectStats:
     """Rollups for the dashboard: run counts and token/cost totals."""
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.deleted_at.is_(None))
-        .first()
-    )
-    if project is None:
+    if _visible_project(db, project_id, principal) is None:
         raise HTTPException(status_code=404, detail="project not found")
 
     runs = db.query(Run).filter(Run.project_id == project_id).all()
@@ -146,14 +165,10 @@ def project_stats(project_id: str, db: Session = Depends(get_db)) -> ProjectStat
 def delete_project(
     project_id: str,
     db: Session = Depends(get_db),
-    _key: object = Depends(require_api_key),
+    principal: Principal = Depends(require_principal),
 ) -> None:
     """Soft-delete a project: it and its runs disappear from listings."""
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.deleted_at.is_(None))
-        .first()
-    )
+    project = _visible_project(db, project_id, principal)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
     project.deleted_at = datetime.now(UTC)
@@ -167,14 +182,10 @@ async def create_run(
     project_id: str,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    principal: Principal = Depends(require_principal),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    _key: object = Depends(require_api_key),
 ) -> Run:
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.deleted_at.is_(None))
-        .first()
-    )
+    project = _visible_project(db, project_id, principal)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
 

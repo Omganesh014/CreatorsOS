@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, Plus, Sparkles, Video } from "lucide-react";
 
@@ -29,7 +30,9 @@ export default async function DashboardPage() {
   let projects: Project[] = [];
   let error: string | null = null;
   try {
-    const page = await listProjects();
+    const cookieStore = await cookies();
+    const cookieHeader = cookieStore.toString();
+    const page = await listProjects(50, 0, cookieHeader);
     projects = page.items;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);

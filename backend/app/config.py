@@ -1,4 +1,6 @@
+import hashlib
 import json
+import secrets
 from functools import lru_cache
 from typing import Annotated
 
@@ -31,10 +33,17 @@ class Settings(BaseSettings):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 
+    llm_provider: str = "auto"  # "auto" | "gemini" | "openai" | "groq"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     # Stronger tier for synthesis/critical stages (research, script, quality).
     gemini_model_strong: str = "gemini-2.5-pro"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o"
+    openai_model_strong: str = "gpt-4o"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model_strong: str = "llama-3.3-70b-versatile"
     mock_delay_ms: int = 200
     mock_mode: bool | None = None
     agent_timeout_s: int = 240
@@ -48,6 +57,88 @@ class Settings(BaseSettings):
     rate_limit_runs: str = "10/minute"
     rate_limit_mutations: str = "60/minute"
     rate_limit_key_create: str = "10/hour"
+
+    # --- user auth (OAuth/OIDC + sessions, Phase 5) ---
+    # AUTH_MODE selects how callers authenticate:
+    #   "dev"   – development: no login screen. Every caller is authenticated
+    #             as a deterministic admin dev user (dev@creatoros.local), so
+    #             project/run/artifact ownership code is still fully exercised.
+    #   "oauth" – production: Google OIDC sign-in with server-side sessions.
+    # Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET for the oauth mode.
+    # Redirect URI defaults to <api-origin>/auth/callback; override for proxied
+    # deployments (OAUTH_REDIRECT_URL).
+    auth_mode: str = "dev"
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    oauth_redirect_url: str = ""
+    # Secret used to sign media tokens; MUST be set in production alongside
+    # OAuth (random per-process fallback means signed URLs die on restart).
+    session_secret: str = ""
+    session_ttl_s: int = 14 * 24 * 3600
+    session_cookie_name: str = "creatoros_session"
+    cookie_secure: bool = False  # True behind HTTPS
+    # First OAuth user becomes admin automatically; admins see all projects.
+    admin_emails: str = ""  # comma-separated allowlist of admin emails
+    # Serve /media artifacts only to authenticated callers (session cookie,
+    # API key header, or short-lived signed ?t= token).
+    media_protected: bool = True
+    media_token_ttl_s: int = 3600
+    # Bearer/gated Prometheus exposition; empty = open (dev default).
+    metrics_token: str = ""
+
+    @property
+    def active_llm_provider(self) -> str:
+        provider = (self.llm_provider or "auto").lower()
+        if provider != "auto":
+            return provider
+        if self.gemini_api_key:
+            return "gemini"
+        if self.openai_api_key:
+            return "openai"
+        if self.groq_api_key:
+            return "groq"
+        return "gemini"
+
+    @property
+    def is_portrait(self) -> bool:
+        return self.video_orientation.lower() in ("portrait", "9:16", "vertical")
+
+    @property
+    def effective_render_dimensions(self) -> tuple[int, int]:
+        w, h = self.render_width, self.render_height
+        if self.is_portrait:
+            return (min(w, h), max(w, h))
+        return (max(w, h), min(w, h))
+
+    @property
+    def oauth_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def auth_secret(self) -> str:
+        """Stable signing secret: explicit, else derived, else generated once.
+
+        The generated fallback is cached process-wide so tokens signed before
+        a restart verify after it (within one process lifetime). Production
+        MUST set SESSION_SECRET (or BOOTSTRAP_API_KEY) for cross-process
+        stability — e.g. signed media URLs surviving multiple API workers.
+        """
+        global _fallback_auth_secret
+        if self.session_secret:
+            return self.session_secret
+        if self.bootstrap_api_key:
+            return hashlib.sha256(
+                f"creatoros:{self.bootstrap_api_key}".encode()
+            ).hexdigest()
+        if _fallback_auth_secret is None:
+            _fallback_auth_secret = secrets.token_hex(32)
+        return _fallback_auth_secret
+
+    def is_admin_email(self, email: str | None) -> bool:
+        if not email:
+            return False
+        allowed = {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+        return email.lower() in allowed
 
     # --- observability (Phase 4) ---
     log_format: str = "json"
@@ -95,6 +186,23 @@ class Settings(BaseSettings):
     media_dir: str = "media"
     render_width: int = 1280
     render_height: int = 720
+    video_orientation: str = "landscape"  # "landscape" (16:9) | "portrait" (9:16)
+
+    # --- background music & audio mixing ---
+    bg_music_enabled: bool = False
+    bg_music_volume: float = 0.12
+    bg_music_style: str = "ambient"
+    bg_music_path: str = ""
+    suno_api_key: str = ""
+
+    # --- subtitle typography & STT alignment ---
+    caption_font_size: int = 24
+    caption_font_color: str = "&H00FFFFFF"
+    caption_outline_color: str = "&H00000000"
+    caption_outline_width: int = 2
+    caption_alignment: int = 2
+    stt_provider: str = "none"  # "none" | "groq" | "whisper"
+    whisper_api_key: str = ""
 
     # --- YouTube upload (V3) ---
     # Direct upload runs in the UploadAgent, gated behind quality approval.
@@ -146,12 +254,23 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @field_validator("auth_mode")
+    @classmethod
+    def _validate_auth_mode(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in ("dev", "oauth"):
+            raise ValueError("AUTH_MODE must be 'dev' or 'oauth'")
+        return v
+
     @property
     def mock(self) -> bool:
         """Mock mode when forced, otherwise key-gated on `GEMINI_API_KEY`."""
         if self.mock_mode is not None:
             return self.mock_mode
         return not bool(self.gemini_api_key)
+
+
+_fallback_auth_secret: str | None = None
 
 
 @lru_cache

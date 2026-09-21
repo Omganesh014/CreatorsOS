@@ -11,6 +11,7 @@ from typing import Literal
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from starlette.requests import HTTPConnection
 
 from app.config import get_settings
 from app.db import get_db
@@ -38,6 +39,22 @@ def key_prefix(raw_key: str) -> str:
     return f"{settings.api_key_prefix}{body[:10]}"
 
 
+def resolve_api_key(request: HTTPConnection, db: Session) -> ApiKey | None:
+    """Non-raising lookup of the caller's API key (None if absent/invalid)."""
+    settings = get_settings()
+    raw_key = request.headers.get("X-API-Key") or request.query_params.get("api_key")
+    if not raw_key or not raw_key.startswith(settings.api_key_prefix):
+        return None
+    return (
+        db.query(ApiKey)
+        .filter(
+            ApiKey.key_hash == hash_api_key(raw_key),
+            ApiKey.revoked_at.is_(None),
+        )
+        .first()
+    )
+
+
 def get_request_api_key(request: Request, db: Session = Depends(get_db)) -> ApiKey | None:
     """Resolve the caller's API key from the `X-API-Key` header.
 
@@ -54,14 +71,7 @@ def get_request_api_key(request: Request, db: Session = Depends(get_db)) -> ApiK
     if not raw_key.startswith(settings.api_key_prefix):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid API key")
 
-    row = (
-        db.query(ApiKey)
-        .filter(
-            ApiKey.key_hash == hash_api_key(raw_key),
-            ApiKey.revoked_at.is_(None),
-        )
-        .first()
-    )
+    row = resolve_api_key(request, db)
     if row is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid API key")
 

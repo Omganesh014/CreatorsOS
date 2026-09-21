@@ -48,14 +48,42 @@ const STATE_DOT: Record<ChipState, string> = {
 };
 
 /** Derive the provider chips (shared by the full card and the compact strip). */
+/** Derive the provider chips (shared by the full card and the compact strip). */
 export function readinessChips(r: Readiness): Chip[] {
-  const gemini: Chip = {
-    key: "gemini",
-    label: r.gemini ? "Gemini" : "Gemini off",
-    hint: r.gemini ? `${r.gemini_model} · script, research, SEO, quality` : "no GEMINI_API_KEY — mock output",
-    state: r.gemini ? "ready" : "off",
-    icon: Sparkles,
-  };
+  let llm: Chip;
+  if (r.llm_provider === "openai" && r.openai) {
+    llm = {
+      key: "llm",
+      label: "OpenAI",
+      hint: `${r.openai_model || "gpt-4o"} · script, research, SEO, quality`,
+      state: "ready",
+      icon: Sparkles,
+    };
+  } else if (r.llm_provider === "groq" && r.groq) {
+    llm = {
+      key: "llm",
+      label: "Groq",
+      hint: `${r.groq_model || "llama-3.3"} · fast inference`,
+      state: "ready",
+      icon: Sparkles,
+    };
+  } else if (r.gemini) {
+    llm = {
+      key: "llm",
+      label: "Gemini",
+      hint: `${r.gemini_model} · script, research, SEO, quality`,
+      state: "ready",
+      icon: Sparkles,
+    };
+  } else {
+    llm = {
+      key: "llm",
+      label: "LLM off",
+      hint: "no LLM key configured — mock output",
+      state: "off",
+      icon: Sparkles,
+    };
+  }
 
   const voice: Chip = r.elevenlabs
     ? { key: "voice", label: "ElevenLabs", hint: "premium narration", state: "ready", icon: Mic }
@@ -67,7 +95,8 @@ export function readinessChips(r: Readiness): Chip[] {
   } else if (r.avatar_enabled && !r.avatar_ready) {
     footage = { key: "footage", label: "Avatar incomplete", hint: "enabled but missing key/face — will fall back", state: "warn", icon: Clapperboard };
   } else if (r.pexels) {
-    footage = { key: "footage", label: "Pexels", hint: "real stock footage (free key)", state: "ready", icon: Clapperboard };
+    const orientLabel = r.video_orientation === "portrait" ? "Pexels · 9:16" : "Pexels · 16:9";
+    footage = { key: "footage", label: orientLabel, hint: "stock footage", state: "ready", icon: Clapperboard };
   } else {
     footage = { key: "footage", label: "Generated stills", hint: "no Pexels/avatar — may block upload", state: "warn", icon: Clapperboard };
   }
@@ -81,7 +110,7 @@ export function readinessChips(r: Readiness): Chip[] {
     upload = { key: "upload", label: "Upload off", hint: "prepares a draft, never publishes", state: "off", icon: Upload };
   }
 
-  return [gemini, voice, footage, upload];
+  return [llm, voice, footage, upload];
 }
 
 /** One-line plain-English summary of what a run will do right now. */

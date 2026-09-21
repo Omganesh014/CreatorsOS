@@ -5,9 +5,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
+from app.auth import require_principal
 from app.redis import get_redis
 from app.schemas import WorkerHealth
-from app.security import require_api_key
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -36,7 +36,7 @@ def _parse_heartbeat(info: str) -> tuple[str | None, dict[str, int]]:
 
 
 @router.get("/worker", response_model=WorkerHealth)
-def worker_health(_key: object = Depends(require_api_key)) -> WorkerHealth:
+def worker_health(principal: object = Depends(require_principal)) -> WorkerHealth:
     """Report whether the worker is beating and how backed up the queue is.
 
     ``alive`` is true while ARQ's heartbeat key exists (it has a ~60s TTL).

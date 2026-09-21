@@ -68,13 +68,14 @@ class FootageAgent(Agent):
 
     def mock(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         settings = get_settings()
+        width, height = settings.effective_render_dimensions
         scenes = context["video"]["scenes"]
         out_dir = artifact_dir(self.run_id, self.name)
         clips: list[dict[str, Any]] = []
         total = 0.0
         for i, scene in enumerate(scenes):
             path = out_dir / f"scene_{i:02d}.png"
-            generate_scene_still(scene, path, settings.render_width, settings.render_height)
+            generate_scene_still(scene, path, width, height)
             clips.append(
                 {
                     "index": i,
@@ -90,6 +91,7 @@ class FootageAgent(Agent):
 
     def real(self, config: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
         settings = get_settings()
+        width, height = settings.effective_render_dimensions
         scenes = context["video"]["scenes"]
         out_dir = artifact_dir(self.run_id, self.name)
 
@@ -110,12 +112,13 @@ class FootageAgent(Agent):
         out_dir = artifact_dir(self.run_id, self.name)
         clips: list[dict[str, Any]] = []
         total = 0.0
+        orientation = "portrait" if settings.is_portrait else "landscape"
         with httpx.Client(timeout=60, follow_redirects=True) as client:
             for i, scene in enumerate(scenes):
                 query = (scene.get("visuals") or [""])[0] or scene["description"]
                 resp = client.get(
                     "https://api.pexels.com/videos/search",
-                    params={"query": query, "per_page": 1, "orientation": "landscape"},
+                    params={"query": query, "per_page": 1, "orientation": orientation},
                     headers={"Authorization": settings.pexels_api_key},
                 )
                 if resp.status_code != 200:
@@ -125,16 +128,14 @@ class FootageAgent(Agent):
                 if videos:
                     files = sorted(
                         videos[0].get("video_files", []),
-                        key=lambda f: abs(f.get("width") or 0 - settings.render_width),
+                        key=lambda f: abs((f.get("width") or 0) - width),
                     )
                     if files:
                         stream_url = files[0].get("link")
                 if stream_url is None:
                     logger.warning("footage: no Pexels hit for %r; generating a still", query)
                     path = out_dir / f"scene_{i:02d}.png"
-                    generate_scene_still(
-                        scene, path, settings.render_width, settings.render_height
-                    )
+                    generate_scene_still(scene, path, width, height)
                     url = f"/media/runs/{self.run_id}/footage/scene_{i:02d}.png"
                     src = "generated"
                 else:
@@ -148,7 +149,7 @@ class FootageAgent(Agent):
                             "-t",
                             str(int(scene["duration_s"])),
                             "-vf",
-                            f"scale={settings.render_width}:{settings.render_height}:force_original_aspect_ratio=decrease,pad={settings.render_width}:{settings.render_height}:(ow-iw)/2:(oh-ih)/2",
+                            f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
                             "-c:v",
                             "libx264",
                             "-preset",
